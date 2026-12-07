@@ -3248,17 +3248,20 @@ def integration_clip():
         window = 180.0
     if not stream:
         return jsonify({"error": "stream required"}), 400
-    best = None
-    best_delta = None
+    candidates = []
     for clip in manager.clips(limit=2000):
         if str(clip.get("camera") or "") != stream:
             continue
         clip_ts = float(clip.get("ts") or clip.get("mtime") or 0)
         delta = abs(clip_ts - ts) if ts else 0
-        if best is None or (best_delta is not None and delta < best_delta):
-            best, best_delta = clip, delta
-    if best is None or (best_delta is not None and best_delta > window):
+        if ts and delta > window:
+            continue
+        candidates.append((int(clip.get("size") or 0), delta, clip))
+    if not candidates:
         return jsonify({"error": "clip not found"}), 404
+    # Предпочитаем самый крупный клип рядом с событием (pre/post длиннее коротких).
+    candidates.sort(key=lambda item: (-item[0], item[1]))
+    best = candidates[0][2]
     relative = str(best.get("relative") or best.get("path") or "")
     safe = manager.clip_path(relative)
     if safe is None:

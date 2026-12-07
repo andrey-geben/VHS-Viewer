@@ -31,8 +31,8 @@ DEFAULT_ARCHIVE = {
     "quota_gb": 50,
     "event_types": ["plate", "person", "vehicle", "animal"],
     "clip_seconds": 15,
-    "pre_seconds": 5,
-    "post_seconds": 10,
+    "pre_seconds": 8,
+    "post_seconds": 22,
     "retention_days": 30,
     "cooldown_sec": 30,
     "rtsp_port": 8554,
@@ -326,7 +326,8 @@ class ArchiveManager:
                     cmd_concat = [
                         self.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
                         "-f", "concat", "-safe", "0", "-i", str(list_file),
-                        "-c", "copy", "-movflags", "+faststart", str(target),
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-an",
+                        "-movflags", "+faststart", str(target),
                     ]
                     subprocess.run(cmd_concat, timeout=post + 90, check=False,
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -527,6 +528,9 @@ class ArchiveManager:
             "used_gb": round(total / 1024 ** 3, 3),
             "free_bytes": free,
             "free_gb": round(free / 1024 ** 3, 3),
+            "pre_seconds": int(self._cfg.get("pre_seconds") or 0),
+            "post_seconds": int(self._cfg.get("post_seconds") or 0),
+            "retention_days": int(self._cfg.get("retention_days") or 0),
             "clips": len(files),
             "ffmpeg": self.ffmpeg,
             "processes": len(self._processes),
