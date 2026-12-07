@@ -1605,9 +1605,7 @@ def _relay_public(r: dict) -> dict:
 @app.route("/relay")
 @auth_mod.admin_required
 def relay_page():
-    # Автоматизация перенесена в VHS-Security.
-    return redirect(SECURITY_URL + "/automation#relays", code=302)
-
+    return redirect(url_for("analytics_page"))
 
 @app.route("/api/relay/list")
 @auth_mod.admin_required
@@ -1963,9 +1961,7 @@ def _messaging_channel_default() -> dict:
 @app.route("/messaging")
 @auth_mod.admin_required
 def messaging_page():
-    # Уведомления/реакции перенесены в VHS-Security.
-    return redirect(SECURITY_URL + "/automation#messaging", code=302)
-
+    return redirect(url_for("analytics_page"))
 
 @app.route("/api/messaging/list")
 @auth_mod.admin_required
@@ -2193,13 +2189,7 @@ def _bot_public(b: dict) -> dict:
 @app.route("/bots")
 @auth_mod.admin_required
 def bots_page():
-    return render_template(
-        "bots.html",
-        user=g.user,
-        app_footer=APP_FOOTER,
-        version=__version__,
-    )
-
+    return redirect(url_for("analytics_page"))
 
 @app.route("/api/bots/list")
 @auth_mod.admin_required
@@ -2999,6 +2989,42 @@ def _stop_embedded_analytics():
     except Exception:
         logger.exception("embedded analytics: ошибка при остановке")
     _analytics_manager = None
+
+
+
+@app.route("/api/analytics/options", methods=["GET", "POST"])
+@auth_mod.admin_required
+def api_analytics_options():
+    """Глубина анализа: модель, пороги, частота кадров, разрешение."""
+    cfg = load_config()
+    analytics = cfg.get("analytics")
+    if not isinstance(analytics, dict):
+        analytics = {}
+    if request.method == "GET":
+        return jsonify({
+            "object_model": analytics.get("object_model") or "yolov8n.pt",
+            "object_conf": analytics.get("object_conf", 0.4),
+            "plate_conf": analytics.get("plate_conf", 0.5),
+            "conf_threshold": analytics.get("conf_threshold", 0.5),
+            "analyze_every_n": analytics.get("analyze_every_n", 1),
+            "object_imgsz": analytics.get("object_imgsz", 640),
+            "objects_per_camera": bool(analytics.get("objects_per_camera", True)),
+        })
+    data = request.get_json(silent=True) or {}
+    try:
+        analytics["object_model"] = str(data.get("object_model") or "yolov8n.pt").strip()[:120]
+        analytics["object_conf"] = max(0.05, min(0.95, float(data.get("object_conf", 0.4))))
+        analytics["plate_conf"] = max(0.05, min(0.95, float(data.get("plate_conf", 0.5))))
+        analytics["conf_threshold"] = max(0.05, min(0.95, float(data.get("conf_threshold", 0.5))))
+        analytics["analyze_every_n"] = max(1, min(10, int(data.get("analyze_every_n", 1))))
+        analytics["object_imgsz"] = max(160, min(1280, int(data.get("object_imgsz", 640))))
+        analytics["objects_per_camera"] = bool(data.get("objects_per_camera", True))
+    except (TypeError, ValueError):
+        return jsonify({"ok": False, "error": "некорректные значения"}), 400
+    cfg["analytics"] = analytics
+    with open(CONFIG_PATH, "w", encoding="utf-8") as handle:
+        yaml.safe_dump(cfg, handle, allow_unicode=True, sort_keys=False)
+    return jsonify({"ok": True})
 
 
 if __name__ == "__main__":

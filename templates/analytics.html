@@ -425,5 +425,45 @@
     window.addEventListener('beforeunload', () => clearInterval(timer));
 })();
 </script>
+
+<section class="depth-panel" id="depth-panel" style="margin:18px;padding:14px;border:1px solid #2a3b4a;border-radius:10px;background:#0e1a22">
+  <h2 style="margin:0 0 10px;font-size:16px">Глубина анализа и распознавание</h2>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px">
+    <label>Модель<input id="depth-model" style="width:100%"></label>
+    <label>Порог объектов<input id="depth-object-conf" type="number" min="0.05" max="0.95" step="0.05" style="width:100%"></label>
+    <label>Порог номеров<input id="depth-plate-conf" type="number" min="0.05" max="0.95" step="0.05" style="width:100%"></label>
+    <label>Порог сработки<input id="depth-conf" type="number" min="0.05" max="0.95" step="0.05" style="width:100%"></label>
+    <label>Каждый N-й кадр<input id="depth-every" type="number" min="1" max="10" style="width:100%"></label>
+    <label>Разрешение<input id="depth-imgsz" type="number" min="160" max="1280" step="160" style="width:100%"></label>
+    <label style="display:flex;align-items:center;gap:8px"><input id="depth-per-camera" type="checkbox"> Объекты по камерам</label>
+  </div>
+  <div style="margin-top:10px"><button type="button" id="depth-save">Сохранить</button> <span id="depth-status" class="muted"></span></div>
+</section>
+<script>
+(function(){
+  const $ = (id) => document.getElementById(id);
+  async function load(){
+    const r = await fetch('/api/analytics/options', {credentials:'same-origin'});
+    if (!r.ok) return;
+    const d = await r.json();
+    $('depth-model').value = d.object_model || '';
+    $('depth-object-conf').value = d.object_conf;
+    $('depth-plate-conf').value = d.plate_conf;
+    $('depth-conf').value = d.conf_threshold;
+    $('depth-every').value = d.analyze_every_n;
+    $('depth-imgsz').value = d.object_imgsz;
+    $('depth-per-camera').checked = !!d.objects_per_camera;
+  }
+  $('depth-save').addEventListener('click', async () => {
+    const r = await fetch('/api/analytics/options', {method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin',
+      body: JSON.stringify({object_model:$('depth-model').value, object_conf:Number($('depth-object-conf').value),
+        plate_conf:Number($('depth-plate-conf').value), conf_threshold:Number($('depth-conf').value),
+        analyze_every_n:Number($('depth-every').value), object_imgsz:Number($('depth-imgsz').value),
+        objects_per_camera:$('depth-per-camera').checked})});
+    $('depth-status').textContent = r.ok ? 'сохранено' : 'ошибка';
+  });
+  load();
+})();
+</script>
 </body>
 </html>
