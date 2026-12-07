@@ -646,7 +646,7 @@ def _ptz_request(camera_id: str, action: str, payload: dict | None = None):
     if not cap:
         return 404, {"ok": False, "error": "PTZ для камеры недоступен"}
     action = str(action or "").strip().strip("/")
-    if action not in ("move", "stop", "home", "invert", "preset/goto", "preset/set", "preset/remove", "info"):
+    if action not in ("move", "stop", "home", "invert", "preset/goto", "preset/set", "preset/remove", "focus", "iris", "info"):
         return 400, {"ok": False, "error": "неизвестное PTZ-действие"}
     payload = dict(payload or {})
     if action != "info":
