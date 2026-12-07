@@ -49,6 +49,7 @@ from flask import (
     redirect,
     render_template,
     request,
+    send_file,
     send_from_directory,
     session,
     url_for,
@@ -3162,6 +3163,15 @@ def integration_security_save():
     with open(CONFIG_PATH, "w", encoding="utf-8") as handle:
         yaml.safe_dump(cfg, handle, allow_unicode=True, sort_keys=False)
     return jsonify({"ok": True, "saved": len(section["cameras"])})
+
+
+@app.post("/api/archive/config")
+@auth_mod.admin_required
+def api_archive_config_save():
+    """Сохранение настроек архива из мастера (сессия администратора)."""
+    data = request.get_json(silent=True) or {}
+    archive = _save_archive_settings(data)
+    return jsonify({"ok": True, "archive": archive})
 
 if __name__ == "__main__":
     cfg = load_config()

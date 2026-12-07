@@ -77,6 +77,53 @@
       <span class="status" id="save-status"></span>
     </div>
   </section>
+
+  <section class="card">
+    <h2>3. Архив записей</h2>
+    <p class="lead" style="margin-bottom:10px">Viewer записывает видео с потоков Streamer в архив и ведёт индекс. Режим «по событиям» пишет клип вокруг сработки, «постоянно» — непрерывно, «выключен» — только события в журнале без видео.</p>
+    <div class="grid">
+      <label>Режим записи
+        <select id="ar-mode">
+          <option value="events">По событиям (клип вокруг сработки)</option>
+          <option value="always">Постоянно (непрерывно)</option>
+          <option value="off">Выключен</option>
+        </select>
+        <span class="hint">«По событиям» экономит диск: пишется только клип при детекции.</span>
+      </label>
+      <label>Папка архива
+        <input id="ar-path" placeholder="C:\VHS-Archive">
+        <span class="hint">Пусто — папка по умолчанию. Для NAS укажите UNC-путь: <code>\\NAS\VHS\archive</code>.</span>
+      </label>
+      <label>Квота, ГБ
+        <input id="ar-quota" type="number" min="0" step="1" placeholder="50">
+        <span class="hint">При заполнении удаляются самые старые клипы.</span>
+      </label>
+      <label>Длина клипа, сек
+        <input id="ar-clip" type="number" min="1" max="3600" step="5" placeholder="15">
+        <span class="hint">Сколько секунд писать при событии.</span>
+      </label>
+      <label>ffmpeg
+        <input id="ar-ffmpeg" placeholder="ffmpeg">
+        <span class="hint">Команда или полный путь. Проверьте кнопкой «Проверить архив».</span>
+      </label>
+      <label>RTSP-порт Streamer
+        <input id="ar-rtsp" type="number" min="1" max="65535" placeholder="8554">
+        <span class="hint">Порт MediaMTX, с которого берётся поток для записи.</span>
+      </label>
+    </div>
+    <label style="flex-direction:row;align-items:center;gap:8px;margin-top:10px">
+      <input id="ar-enabled" type="checkbox"> Включить архив
+    </label>
+    <div style="margin-top:12px">
+      <button type="button" id="btn-archive-save">Сохранить архив</button>
+      <button type="button" class="ghost" id="btn-archive-check">Проверить архив</button>
+      <span class="status" id="archive-status"></span>
+    </div>
+    <details style="margin-top:8px">
+      <summary>Что проверяется</summary>
+      <p>Режим и путь, свободное место, количество клипов. Сам архив доступен на странице <a href="/archive">/archive</a>.</p>
+    </details>
+  </section>
 </div>
 <script>
 (function(){
@@ -163,6 +210,67 @@
     }
   }
 
+
+  async function archiveStatus() {
+    const el = $('archive-status');
+    el.textContent = 'Проверка…';
+    el.classList.remove('err');
+    try {
+      const r = await fetch('/api/archive/status', {credentials: 'same-origin'});
+      const d = await r.json();
+      el.textContent = (d.enabled ? 'включён' : 'выключен') + ' · режим: ' + (d.mode || '—') +
+        ' · ' + (d.path || '—') + ' · свободно ' + (d.free_gb ?? '—') + ' ГБ · клипов: ' + (d.clips ?? 0);
+      if (d.error) el.textContent += ' · ' + d.error;
+    } catch (error) {
+      el.textContent = 'Ошибка: ' + error.message;
+      el.classList.add('err');
+    }
+  }
+
+  async function archiveLoad() {
+    try {
+      const r = await fetch('/api/archive/status', {credentials: 'same-origin'});
+      const d = await r.json();
+      $('ar-enabled').checked = !!d.enabled;
+      $('ar-mode').value = d.mode || 'events';
+      $('ar-path').value = d.path || '';
+      $('ar-quota').value = d.quota_gb || '';
+      $('ar-clip').value = d.clip_seconds || 15;
+      $('ar-rtsp').value = d.rtsp_port || 8554;
+    } catch (error) {}
+  }
+
+  async function archiveSave() {
+    const body = {
+      enabled: $('ar-enabled').checked,
+      mode: $('ar-mode').value,
+      path: $('ar-path').value,
+      quota_gb: Number($('ar-quota').value || 0),
+      clip_seconds: Number($('ar-clip').value || 15),
+      ffmpeg_path: $('ar-ffmpeg').value,
+      rtsp_port: Number($('ar-rtsp').value || 8554),
+    };
+    const el = $('archive-status');
+    el.textContent = 'Сохранение…';
+    el.classList.remove('err');
+    try {
+      const r = await fetch('/api/archive/config', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body), credentials: 'same-origin',
+      });
+      const d = await r.json();
+      if (!d.ok) throw new Error(d.error || 'Ошибка');
+      el.textContent = 'Сохранено · режим: ' + (d.archive.mode || '—') + ' · ' + (d.archive.path || '—');
+      archiveStatus();
+    } catch (error) {
+      el.textContent = 'Ошибка: ' + error.message;
+      el.classList.add('err');
+    }
+  }
+
+  $('btn-archive-save').addEventListener('click', archiveSave);
+  $('btn-archive-check').addEventListener('click', archiveStatus);
+  archiveLoad();
   $('btn-import').addEventListener('click', importObjects);
   $('btn-save').addEventListener('click', save);
   $('btn-cancel').addEventListener('click', () => {

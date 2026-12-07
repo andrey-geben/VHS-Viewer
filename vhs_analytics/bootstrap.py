@@ -64,7 +64,21 @@ def _load_root_streams(config_path: str) -> list:
         with open(config_path, encoding="utf-8") as f:
             raw = yaml.safe_load(f) or {}
         streams = raw.get("streams") if isinstance(raw, dict) else None
-        return [s for s in streams if isinstance(s, dict)] if isinstance(streams, list) else []
+        result = []
+        for stream in (streams if isinstance(streams, list) else []):
+            if not isinstance(stream, dict):
+                continue
+            item = dict(stream)
+            if not item.get("id"):
+                try:
+                    from urllib.parse import urlparse
+                    parts = [part for part in urlparse(str(item.get("url") or "")).path.split("/") if part]
+                    if parts:
+                        item["id"] = parts[0]
+                except Exception:
+                    pass
+            result.append(item)
+        return result
     except Exception:
         log.exception("DIAG: не удалось прочитать streams для архива")
         return []
