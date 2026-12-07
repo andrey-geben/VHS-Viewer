@@ -122,6 +122,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger("vhs-viewer")
 
+logger.info("security events target: %s", os.environ.get("VHS_SECURITY_EVENTS_URL") or "не задан")
+
 try:
     import monitoring as vhs_monitoring
     vhs_monitoring.setup_syslog()
