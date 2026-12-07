@@ -31,6 +31,9 @@ DEFAULT_ARCHIVE = {
     "quota_gb": 50,
     "event_types": ["plate", "person", "vehicle", "animal"],
     "clip_seconds": 15,
+    "pre_seconds": 5,
+    "post_seconds": 10,
+    "retention_days": 30,
     "cooldown_sec": 30,
     "rtsp_port": 8554,
     "ffmpeg_path": "",
@@ -57,6 +60,7 @@ class ArchiveManager:
         self.log_dir = Path(log_dir) if log_dir else self.base_dir / "logs"
         self._lock = threading.Lock()
         self._processes: dict[str, subprocess.Popen] = {}
+        self._ring_procs: dict[str, subprocess.Popen] = {}
         self._last_event: dict[tuple[str, str], float] = {}
         self._stop = threading.Event()
         self._cleanup_thread: threading.Thread | None = None
@@ -78,6 +82,9 @@ class ArchiveManager:
             merged["mode"] = "events"
         merged["quota_gb"] = max(0.0, float(merged.get("quota_gb") or 0))
         merged["clip_seconds"] = _clamp_int(merged.get("clip_seconds"), 1, 3600, 15)
+        merged["pre_seconds"] = _clamp_int(merged.get("pre_seconds"), 0, 120, 5)
+        merged["post_seconds"] = _clamp_int(merged.get("post_seconds"), 1, 300, 10)
+        merged["retention_days"] = _clamp_int(merged.get("retention_days"), 0, 3650, 30)
         merged["cooldown_sec"] = _clamp_int(merged.get("cooldown_sec"), 0, 86400, 30)
         merged["rtsp_port"] = _clamp_int(merged.get("rtsp_port"), 1, 65535, 8554)
         types = merged.get("event_types")
@@ -100,6 +107,10 @@ class ArchiveManager:
         self._stop.clear()
         if self.enabled and self.mode == "always":
             self.start_continuous()
+        if self.enabled and self.mode == "events" and merged["pre_seconds"] > 0:
+            self.start_rings()
+        else:
+            self.stop_rings()
         if self.enabled:
             self._start_cleanup_thread()
 
@@ -201,11 +212,149 @@ class ArchiveManager:
         if not source:
             log.warning("archive[%s]: нет RTSP-источника для записи", camera_id)
             return
+        self._record_pre_post(source, camera_id, category)
+
+    # ------------------------------------------------------------------
+    # Pre/post-буфер: короткие сегменты в кольце
+    # ------------------------------------------------------------------
+    def _ring_dir(self, camera_id: str) -> Path:
+        path = self.log_dir / "ring" / _safe_name(camera_id)
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def start_rings(self) -> None:
+        for stream in self._streams:
+            camera_id = self._camera_key(stream)
+            if not self._camera_allowed(camera_id):
+                continue
+            if camera_id in self._ring_procs and self._ring_procs[camera_id].poll() is None:
+                continue
+            source = self._rtsp_for_stream(stream)
+            if not source:
+                continue
+            folder = self._ring_dir(camera_id)
+            for old in folder.glob("seg_*.mp4"):
+                try:
+                    old.unlink()
+                except Exception:
+                    pass
+            cmd = [
+                self.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+                "-rtsp_transport", "tcp", "-i", source,
+                "-c", "copy", "-f", "segment", "-segment_time", "2",
+                "-segment_wrap", "30", "-reset_timestamps", "1",
+                str(folder / "seg_%03d.mp4"),
+            ]
+            try:
+                proc = subprocess.Popen(
+                    cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+                self._ring_procs[camera_id] = proc
+                log.info("archive[%s]: pre-буфер запущен (%ss)", camera_id,
+                         self._cfg.get("pre_seconds"))
+            except Exception:
+                log.exception("archive[%s]: не удалось запустить pre-буфер", camera_id)
+
+    def stop_rings(self) -> None:
+        for camera_id, proc in list(self._ring_procs.items()):
+            try:
+                proc.terminate()
+                proc.wait(timeout=5)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+            self._ring_procs.pop(camera_id, None)
+
+    def _record_pre_post(self, source: str, camera_id: str, category: str) -> None:
+        pre = int(self._cfg.get("pre_seconds") or 0)
+        post = int(self._cfg.get("post_seconds") or self._cfg.get("clip_seconds") or 15)
         stamp = datetime.now()
         folder = self.path / _safe_name(camera_id) / stamp.strftime("%Y-%m-%d")
         folder.mkdir(parents=True, exist_ok=True)
-        target = folder / f"{stamp.strftime('%H-%M-%S')}_{_safe_name(category)}.mp4"
-        self._spawn_clip(source, target, camera_id, category)
+        target = folder / ("%s_%s.mp4" % (stamp.strftime("%H-%M-%S"), _safe_name(category)))
+
+        segments = []
+        ring = self._ring_dir(camera_id)
+        if pre > 0:
+            files = sorted(ring.glob("seg_*.mp4"), key=lambda item: item.stat().st_mtime)
+            need = max(1, (pre + 2) // 2)
+            for item in files[-need:]:
+                segments.append(item)
+
+        tmp_dir = self.log_dir / "ring" / "_tmp" / _safe_name(camera_id)
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        tail = tmp_dir / ("tail_%d.mp4" % int(time.time() * 1000))
+
+        def build() -> None:
+            try:
+                cmd_tail = [
+                    self.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+                    "-rtsp_transport", "tcp", "-i", source,
+                    "-t", str(post), "-an", "-c:v", "copy",
+                    "-movflags", "+faststart", str(tail),
+                ]
+                subprocess.run(cmd_tail, timeout=post + 60, check=False,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                if segments:
+                    ring_proc = self._ring_procs.pop(camera_id, None)
+                    if ring_proc is not None:
+                        try:
+                            ring_proc.terminate()
+                            ring_proc.wait(timeout=5)
+                        except Exception:
+                            try:
+                                ring_proc.kill()
+                            except Exception:
+                                pass
+                    copied = []
+                    for index, item in enumerate(segments):
+                        try:
+                            copy_path = tmp_dir / ("pre_%02d_%d.mp4" % (index, int(time.time() * 1000)))
+                            shutil.copy2(item, copy_path)
+                            copied.append(copy_path)
+                        except Exception:
+                            continue
+                    list_file = tmp_dir / ("list_%d.txt" % int(time.time() * 1000))
+                    entries = [path.resolve().as_posix() for path in copied + [tail]]
+                    list_file.write_text(
+                        "\n".join("file '%s'" % entry for entry in entries) + "\n",
+                        encoding="utf-8",
+                    )
+                    cmd_concat = [
+                        self.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+                        "-f", "concat", "-safe", "0", "-i", str(list_file),
+                        "-c", "copy", "-movflags", "+faststart", str(target),
+                    ]
+                    subprocess.run(cmd_concat, timeout=post + 90, check=False,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    for path in copied + [list_file]:
+                        try:
+                            path.unlink()
+                        except Exception:
+                            pass
+                    try:
+                        tail.unlink()
+                    except Exception:
+                        pass
+                else:
+                    try:
+                        tail.replace(target)
+                    except Exception:
+                        pass
+            except Exception:
+                log.exception("archive[%s]: ошибка pre/post записи", camera_id)
+            finally:
+                if self.enabled and self.mode == "events" and int(self._cfg.get("pre_seconds") or 0) > 0:
+                    try:
+                        self.start_rings()
+                    except Exception:
+                        pass
+                self._enforce_quota()
+
+        threading.Thread(target=build, name="archive-clip-%s" % camera_id, daemon=True).start()
 
     def _spawn_clip(self, source: str, target: Path, camera_id: str, category: str) -> None:
         seconds = int(self._cfg.get("clip_seconds") or 15)
@@ -302,7 +451,20 @@ class ArchiveManager:
         except OSError:
             return []
 
+    def _enforce_retention(self) -> None:
+        days = int(self._cfg.get("retention_days") or 0)
+        if days <= 0 or not self.path.exists():
+            return
+        cutoff = time.time() - days * 86400
+        for item in self.path.rglob("*.mp4"):
+            try:
+                if item.stat().st_mtime < cutoff:
+                    item.unlink()
+            except Exception:
+                continue
+
     def _enforce_quota(self) -> None:
+        self._enforce_retention()
         quota_gb = float(self._cfg.get("quota_gb") or 0)
         if quota_gb <= 0:
             return
@@ -418,5 +580,6 @@ class ArchiveManager:
             return False
 
     def stop(self) -> None:
+        self.stop_rings()
         self._stop.set()
         self.stop_continuous()

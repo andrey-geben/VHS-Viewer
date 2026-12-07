@@ -40,8 +40,18 @@
   <h1>Интеграция с Security</h1>
   <p class="lead">Viewer получает из Security объекты, этажи, зоны и камеры (только чтение) и сопоставляет их с потоками Streamer по <code>camera_ref</code>. Зонами владеет Security — здесь они не редактируются.</p>
 
+<section class="card">
+    <h2>1. Потоки Streamer</h2>
+    <p class="lead" style="margin:0 0 8px">Viewer берёт видео с дублирующих потоков Streamer (WHEP/RTSP). Потоки добавляются в настройках Viewer; здесь — проверка, что они есть.</p>
+    <div class="counts" id="stream-counts"><span>загрузка…</span></div>
+    <a class="ghost" href="/" style="display:inline-block;margin-top:6px;padding:7px 12px;border:1px solid #2a4152;border-radius:7px;text-decoration:none;color:#cfe6ef">Открыть настройки потоков</a>
+    <details style="margin-top:8px"><summary>Подсказка</summary><p>Поток должен указывать на WHEP-адрес Streamer, например <code>http://127.0.0.1:8889/1_s1/</code>. Идентификатор потока (<code>1_s1</code>) совпадает с <code>camera_ref</code> в Security — по нему идёт сопоставление.</p></details>
+  </section>
+
+  
+
   <section class="card">
-    <h2>1. Подключение к Security</h2>
+    <h2>2. Подключение к Security</h2>
     <div class="grid">
       <label>Адрес Security
         <input id="sec-url" placeholder="http://127.0.0.1:8300">
@@ -59,7 +69,7 @@
   </section>
 
   <section class="card" id="result-card" hidden>
-    <h2>2. Сопоставление камер</h2>
+    <h2>3. Сопоставление камер</h2>
     <div class="counts" id="counts"></div>
     <table>
       <thead>
@@ -78,8 +88,16 @@
     </div>
   </section>
 
-  <section class="card">
-    <h2>3. Архив записей</h2>
+
+    <section class="card">
+    <h2>4. Аналитика и распознавание</h2>
+    <p class="lead" style="margin:0 0 8px">Классы объектов, модель, пороги и частота кадров настраиваются на странице аналитики. Там же — статистика сработок.</p>
+    <a class="ghost" href="/analytics" style="display:inline-block;padding:7px 12px;border:1px solid #2a4152;border-radius:7px;text-decoration:none;color:#cfe6ef">Открыть аналитику</a>
+    <details style="margin-top:8px"><summary>Что выбрать</summary><p>Для слабого CPU: модель <code>yolov8n</code>, каждый 2–3-й кадр, разрешение 416–640. Для GPU можно поднять точность и частоту.</p></details>
+  </section>
+
+<section class="card">
+    <h2>5. Архив записей</h2>
     <p class="lead" style="margin-bottom:10px">Viewer записывает видео с потоков Streamer в архив и ведёт индекс. Режим «по событиям» пишет клип вокруг сработки, «постоянно» — непрерывно, «выключен» — только события в журнале без видео.</p>
     <div class="grid">
       <label>Режим записи
@@ -98,9 +116,21 @@
         <input id="ar-quota" type="number" min="0" step="1" placeholder="50">
         <span class="hint">При заполнении удаляются самые старые клипы.</span>
       </label>
+      <label>До события (pre), сек
+        <input id="ar-pre" type="number" min="0" max="120" step="1" placeholder="5">
+        <span class="hint">Сколько секунд до сработки взять из кольцевого буфера.</span>
+      </label>
+      <label>После события (post), сек
+        <input id="ar-post" type="number" min="1" max="300" step="1" placeholder="10">
+        <span class="hint">Сколько секунд писать после сработки.</span>
+      </label>
+      <label>Срок хранения, дней
+        <input id="ar-retention" type="number" min="0" max="3650" step="1" placeholder="30">
+        <span class="hint">0 — без ограничения по возрасту (только квота).</span>
+      </label>
       <label>Длина клипа, сек
         <input id="ar-clip" type="number" min="1" max="3600" step="5" placeholder="15">
-        <span class="hint">Сколько секунд писать при событии.</span>
+        <span class="hint">Используется, если pre/post не заданы.</span>
       </label>
       <label>ffmpeg
         <input id="ar-ffmpeg" placeholder="ffmpeg">
@@ -236,6 +266,9 @@
       $('ar-path').value = d.path || '';
       $('ar-quota').value = d.quota_gb || '';
       $('ar-clip').value = d.clip_seconds || 15;
+      $('ar-pre').value = d.pre_seconds ?? 5;
+      $('ar-post').value = d.post_seconds ?? 10;
+      $('ar-retention').value = d.retention_days ?? 30;
       $('ar-rtsp').value = d.rtsp_port || 8554;
     } catch (error) {}
   }
@@ -247,6 +280,9 @@
       path: $('ar-path').value,
       quota_gb: Number($('ar-quota').value || 0),
       clip_seconds: Number($('ar-clip').value || 15),
+      pre_seconds: Number($('ar-pre').value || 0),
+      post_seconds: Number($('ar-post').value || 10),
+      retention_days: Number($('ar-retention').value || 0),
       ffmpeg_path: $('ar-ffmpeg').value,
       rtsp_port: Number($('ar-rtsp').value || 8554),
     };

@@ -1343,6 +1343,9 @@ def _save_archive_settings(raw: dict) -> dict:
         archive["quota_gb"] = 50.0
     for field, low, high, default in (
         ("clip_seconds", 1, 3600, 15),
+        ("pre_seconds", 0, 120, 5),
+        ("post_seconds", 1, 300, 10),
+        ("retention_days", 0, 3650, 30),
         ("cooldown_sec", 0, 86400, 30),
         ("rtsp_port", 1, 65535, 8554),
     ):
@@ -3172,6 +3175,43 @@ def api_archive_config_save():
     data = request.get_json(silent=True) or {}
     archive = _save_archive_settings(data)
     return jsonify({"ok": True, "archive": archive})
+
+
+@app.get("/api/integration/clip")
+def integration_clip():
+    """Клип архива Viewer для события Security (X-Ingest-Token)."""
+    if not _integration_token_ok():
+        return jsonify({"error": "unauthorized"}), 401
+    manager = _get_archive_manager()
+    if manager is None:
+        return jsonify({"error": "archive disabled"}), 503
+    stream = (request.args.get("stream") or "").strip()
+    try:
+        ts = float(request.args.get("ts") or 0)
+    except (TypeError, ValueError):
+        ts = 0.0
+    try:
+        window = float(request.args.get("window") or 180)
+    except (TypeError, ValueError):
+        window = 180.0
+    if not stream:
+        return jsonify({"error": "stream required"}), 400
+    best = None
+    best_delta = None
+    for clip in manager.clips(limit=2000):
+        if str(clip.get("camera") or "") != stream:
+            continue
+        clip_ts = float(clip.get("ts") or clip.get("mtime") or 0)
+        delta = abs(clip_ts - ts) if ts else 0
+        if best is None or (best_delta is not None and delta < best_delta):
+            best, best_delta = clip, delta
+    if best is None or (best_delta is not None and best_delta > window):
+        return jsonify({"error": "clip not found"}), 404
+    relative = str(best.get("relative") or best.get("path") or "")
+    safe = manager.clip_path(relative)
+    if safe is None:
+        return jsonify({"error": "file missing"}), 404
+    return send_file(str(safe), mimetype="video/mp4", conditional=True)
 
 if __name__ == "__main__":
     cfg = load_config()
