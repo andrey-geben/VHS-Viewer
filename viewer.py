@@ -3106,6 +3106,7 @@ def integration_security_import():
             "camera_ref": ref,
             "name": camera.get("name") or ref,
             "floor_name": floor.get("name") or "",
+            "zone_id": zone.get("id"),
             "zone_name": zone.get("name") or "",
             "stream_id": _match_stream(ref, streams),
         })
@@ -3138,10 +3139,26 @@ def integration_security_save():
             "camera_ref": item.get("camera_ref"),
             "stream_id": item.get("stream_id"),
             "name": item.get("name"),
+            "zone_id": item.get("zone_id"),
+            "zone_name": item.get("zone_name"),
         }
         for item in cameras if isinstance(item, dict) and item.get("stream_id")
     ]
     cfg["security"] = section
+    mapping = {}
+    for item in section.get("cameras") or []:
+        key = str(item.get("stream_id") or "")
+        if key:
+            mapping[key] = {
+                "camera_ref": item.get("camera_ref"),
+                "security_camera_id": item.get("security_camera_id"),
+                "zone_id": item.get("zone_id"),
+                "zone_name": item.get("zone_name"),
+            }
+    map_path = Path(__file__).resolve().parent / "logs" / "security_map.json"
+    map_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(map_path, "w", encoding="utf-8") as handle:
+        json.dump(mapping, handle, ensure_ascii=False, indent=1)
     with open(CONFIG_PATH, "w", encoding="utf-8") as handle:
         yaml.safe_dump(cfg, handle, allow_unicode=True, sort_keys=False)
     return jsonify({"ok": True, "saved": len(section["cameras"])})

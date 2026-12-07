@@ -32,11 +32,21 @@ class EventWriter:
         self._lock = threading.Lock()
         log.info(f"EventWriter: jsonl={self.jsonl_path}, snapshots={self.snapshot_dir}")
 
+    def _security_map(self) -> dict:
+        path = self.log_dir / "security_map.json"
+        try:
+            with open(path, encoding="utf-8") as handle:
+                data = json.load(handle)
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
     def add(self, stream: dict, detection: dict, frame) -> str | None:
         ts = time.time()
         iso = datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M:%S")
         camera_id = stream.get("id", "unknown")
         camera_name = stream.get("name", camera_id)
+        mapping = self._security_map().get(str(camera_id), {})
         category = detection.get("category") or ("plate" if detection.get("plate") else "object")
         label = detection.get("label") or detection.get("plate") or "?"
         plate = detection.get("plate")
@@ -76,6 +86,9 @@ class EventWriter:
             "ts": ts,
             "iso": iso,
             "camera_id": camera_id,
+            "camera_ref": mapping.get("camera_ref") or camera_id,
+            "zone_id": mapping.get("zone_id"),
+            "zone_name": mapping.get("zone_name"),
             "camera_name": camera_name,
             "category": category,
             "label": label,
