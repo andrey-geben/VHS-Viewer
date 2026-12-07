@@ -3027,6 +3027,125 @@ def api_analytics_options():
     return jsonify({"ok": True})
 
 
+
+# ======================================================================
+# Интеграция с Security: импорт объектов, зон и камер (только чтение)
+# ======================================================================
+def _security_headers(token):
+    return {"X-VHS-Key": token, "X-Ingest-Token": token, "X-VHS-Service": "viewer"}
+
+
+
+def _stream_key(stream):
+    """Стабильный ключ потока: id из конфига или путь WHEP-URL."""
+    sid = stream.get("id")
+    if sid:
+        return str(sid)
+    url = str(stream.get("url") or "")
+    try:
+        from urllib.parse import urlparse
+        parts = [part for part in urlparse(url).path.split("/") if part]
+        if parts:
+            return parts[0]
+    except Exception:
+        pass
+    return ""
+
+def _match_stream(stream_id, streams):
+    """Сопоставление камеры Security (camera_ref) с потоком Streamer."""
+    ref = str(stream_id or "").strip()
+    for stream in streams:
+        sid = _stream_key(stream)
+        if sid == ref or sid.startswith(ref + "_"):
+            return sid
+    for stream in streams:
+        url = str(stream.get("url") or "")
+        if ref and ("/" + ref + "/" in url or "/" + ref + "_" in url):
+            return _stream_key(stream)
+    return ""
+
+
+@app.route("/integration")
+@auth_mod.admin_required
+def integration_page():
+    return render_template("integration.html")
+
+
+@app.post("/api/integration/security/import")
+@auth_mod.admin_required
+def integration_security_import():
+    data = request.get_json(silent=True) or {}
+    url = str(data.get("url") or "").strip().rstrip("/")
+    token = str(data.get("token") or "").strip()
+    if not url or not token:
+        return jsonify({"ok": False, "error": "Укажите адрес и токен Security"}), 400
+    try:
+        response = requests.get(
+            url + "/api/integration/viewer/objects",
+            headers=_security_headers(token), timeout=12,
+        )
+        payload = response.json()
+    except requests.RequestException as exc:
+        return jsonify({"ok": False, "error": "Security недоступен: %s" % exc}), 502
+    except ValueError:
+        return jsonify({"ok": False, "error": "Security вернул не JSON"}), 502
+    if not response.ok:
+        return jsonify({"ok": False, "error": payload.get("error") or ("HTTP %s" % response.status_code)}), 502
+
+    cfg = load_config()
+    streams = cfg.get("streams") or []
+    floors = {str(f.get("id")): f for f in payload.get("floors") or []}
+    zones = {str(z.get("id")): z for z in payload.get("zones") or []}
+    mapping = []
+    for camera in payload.get("cameras") or []:
+        ref = str(camera.get("camera_ref") or "")
+        floor = floors.get(str(camera.get("floor_id"))) or {}
+        zone = zones.get(str(camera.get("zone_id"))) or {}
+        mapping.append({
+            "security_camera_id": camera.get("id"),
+            "camera_ref": ref,
+            "name": camera.get("name") or ref,
+            "floor_name": floor.get("name") or "",
+            "zone_name": zone.get("name") or "",
+            "stream_id": _match_stream(ref, streams),
+        })
+    return jsonify({
+        "ok": True,
+        "buildings": payload.get("buildings") or [],
+        "floors": payload.get("floors") or [],
+        "zones": payload.get("zones") or [],
+        "cameras": mapping,
+        "streams": [{"id": _stream_key(item), "name": item.get("name"), "url": item.get("url")} for item in streams],
+    })
+
+
+@app.post("/api/integration/security/save")
+@auth_mod.admin_required
+def integration_security_save():
+    data = request.get_json(silent=True) or {}
+    url = str(data.get("url") or "").strip().rstrip("/")
+    token = str(data.get("token") or "").strip()
+    cameras = data.get("cameras") or []
+    cfg = load_config()
+    section = cfg.get("security")
+    if not isinstance(section, dict):
+        section = {}
+    section["url"] = url
+    section["token"] = token
+    section["cameras"] = [
+        {
+            "security_camera_id": item.get("security_camera_id"),
+            "camera_ref": item.get("camera_ref"),
+            "stream_id": item.get("stream_id"),
+            "name": item.get("name"),
+        }
+        for item in cameras if isinstance(item, dict) and item.get("stream_id")
+    ]
+    cfg["security"] = section
+    with open(CONFIG_PATH, "w", encoding="utf-8") as handle:
+        yaml.safe_dump(cfg, handle, allow_unicode=True, sort_keys=False)
+    return jsonify({"ok": True, "saved": len(section["cameras"])})
+
 if __name__ == "__main__":
     cfg = load_config()
     sec = cfg.get("security", {})

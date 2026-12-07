@@ -128,8 +128,10 @@
            class="vhs-nav-link{% if ep == 'index' %} active{% endif %}">Просмотр</a>
         <a href="{{ url_for('events_page') }}"
            class="vhs-nav-link{% if ep == 'events_page' %} active{% endif %}">События</a>
-        <a href="{{ url_for('analytics_page') }}"
+    <a href="{{ url_for('analytics_page') }}"
            class="vhs-nav-link{% if ep == 'analytics_page' %} active{% endif %}">Аналитика</a>
+        <a href="{{ url_for('integration_page') }}"
+           class="vhs-nav-link{% if ep == 'integration_page' %} active{% endif %}">Интеграция</a>
         <a href="{{ url_for('archive_page') }}"
            class="vhs-nav-link{% if ep == 'archive_page' %} active{% endif %}">Архив</a>
         {% if user and user.role == 'admin' %}

@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Интеграция с Security — VHS-Viewer</title>
+  <link rel="stylesheet" href="/static/css/theme.css?v=4">
+  <style>
+    body{background:#0b141b;color:#dceff5;font-family:system-ui,Segoe UI,Roboto,sans-serif;margin:0}
+    .wrap{max-width:1100px;margin:0 auto;padding:18px}
+    h1{font-size:24px;margin:8px 0 6px}
+    .lead{color:#8fa8ba;font-size:13px;margin:0 0 16px}
+    .card{background:#0e1a22;border:1px solid #223542;border-radius:12px;padding:16px;margin-bottom:16px}
+    .card h2{font-size:16px;margin:0 0 10px}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:#9fb4c4}
+    input,select{padding:9px;background:#0a141b;border:1px solid #2a4152;border-radius:7px;color:#dceff5;font:inherit}
+    .hint{font-size:11px;color:#6f8798;margin-top:2px}
+    button{padding:9px 16px;border-radius:8px;border:1px solid #2a4152;background:#1d6f8b;color:#fff;cursor:pointer;font:inherit}
+    button.ghost{background:transparent;color:#cfe6ef}
+    button:disabled{opacity:.5;cursor:not-allowed}
+    .status{font-size:12px;color:#8fe6f5;margin-left:10px}
+    .status.err{color:#ff9a9a}
+    table{width:100%;border-collapse:collapse;font-size:12px}
+    th,td{padding:7px 8px;border-bottom:1px solid #1c2f3b;text-align:left}
+    th{color:#8fa8ba;font-weight:600}
+    .badge{padding:2px 7px;border-radius:6px;font-size:10px}
+    .badge.ok{background:#1f4a32;color:#8fe0aa}
+    .badge.no{background:#4a2a1f;color:#f0b27a}
+    .counts{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:#9fb4c4;margin-bottom:10px}
+    .counts b{color:#dceff5}
+    details{margin-top:10px;font-size:12px;color:#9fb4c4}
+    summary{cursor:pointer}
+    @media(max-width:760px){.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+{% include '_nav.html' %}
+<div class="wrap">
+  <h1>Интеграция с Security</h1>
+  <p class="lead">Viewer получает из Security объекты, этажи, зоны и камеры (только чтение) и сопоставляет их с потоками Streamer по <code>camera_ref</code>. Зонами владеет Security — здесь они не редактируются.</p>
+
+  <section class="card">
+    <h2>1. Подключение к Security</h2>
+    <div class="grid">
+      <label>Адрес Security
+        <input id="sec-url" placeholder="http://127.0.0.1:8300">
+        <span class="hint">Например: <code>http://127.0.0.1:8300</code> или LAN-адрес сервера Security.</span>
+      </label>
+      <label>Ingest-токен Security
+        <input id="sec-token" type="password" placeholder="ключ из .env → VHS_SECURITY_INGEST_TOKEN">
+        <span class="hint">Берётся из <code>VHS-Security/.env</code>, переменная <code>VHS_SECURITY_INGEST_TOKEN</code>. В интерфейсе не отображается.</span>
+      </label>
+    </div>
+    <div style="margin-top:12px">
+      <button type="button" id="btn-import">Проверить и импортировать</button>
+      <span class="status" id="import-status"></span>
+    </div>
+  </section>
+
+  <section class="card" id="result-card" hidden>
+    <h2>2. Сопоставление камер</h2>
+    <div class="counts" id="counts"></div>
+    <table>
+      <thead>
+        <tr><th>Камера Security</th><th>camera_ref</th><th>Этаж</th><th>Зона</th><th>Поток Streamer</th><th>Статус</th></tr>
+      </thead>
+      <tbody id="map-rows"></tbody>
+    </table>
+    <details>
+      <summary>Как работает сопоставление</summary>
+      <p>Камера Security с <code>camera_ref=1</code> ищет поток Streamer с id <code>1</code> или <code>1_s1</code>. Если совпадения нет — выберите поток вручную в колонке «Поток Streamer». Сохраняются только строки с выбранным потоком.</p>
+    </details>
+    <div style="margin-top:12px">
+      <button type="button" id="btn-save">Сохранить сопоставление</button>
+      <button type="button" class="ghost" id="btn-cancel">Сбросить</button>
+      <span class="status" id="save-status"></span>
+    </div>
+  </section>
+</div>
+<script>
+(function(){
+  const $ = (id) => document.getElementById(id);
+  let importData = null;
+
+  function setStatus(id, text, error) {
+    const el = $(id);
+    el.textContent = text;
+    el.classList.toggle('err', !!error);
+  }
+
+  async function importObjects() {
+    const url = $('sec-url').value.trim();
+    const token = $('sec-token').value.trim();
+    if (!url || !token) { setStatus('import-status', 'Заполните адрес и токен', true); return; }
+    setStatus('import-status', 'Запрос к Security…');
+    try {
+      const response = await fetch('/api/integration/security/import', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({url, token}),
+      });
+      const data = await response.json();
+      if (!data.ok) throw new Error(data.error || ('HTTP ' + response.status));
+      importData = data;
+      render(data);
+      setStatus('import-status', 'Импортировано: камер ' + data.cameras.length);
+    } catch (error) {
+      setStatus('import-status', 'Ошибка: ' + error.message, true);
+    }
+  }
+
+  function render(data) {
+    $('result-card').hidden = false;
+    $('counts').innerHTML =
+      '<span>объектов: <b>' + data.buildings.length + '</b></span>' +
+      '<span>этажей: <b>' + data.floors.length + '</b></span>' +
+      '<span>зон: <b>' + data.zones.length + '</b></span>' +
+      '<span>камер: <b>' + data.cameras.length + '</b></span>';
+    const streamOptions = (selected) => '<option value="">— не выбрано —</option>' +
+      data.streams.map((s) => '<option value="' + s.id + '"' + (s.id === selected ? ' selected' : '') + '>' +
+        (s.name || s.id) + ' (' + s.id + ')</option>').join('');
+    $('map-rows').innerHTML = data.cameras.map((camera, index) =>
+      '<tr>' +
+        '<td>' + escapeHtml(camera.name) + '</td>' +
+        '<td><code>' + escapeHtml(camera.camera_ref) + '</code></td>' +
+        '<td>' + escapeHtml(camera.floor_name || '—') + '</td>' +
+        '<td>' + escapeHtml(camera.zone_name || '—') + '</td>' +
+        '<td><select data-row="' + index + '">' + streamOptions(camera.stream_id) + '</select></td>' +
+        '<td>' + (camera.stream_id ? '<span class="badge ok">сопоставлено</span>' : '<span class="badge no">нет потока</span>') + '</td>' +
+      '</tr>').join('');
+    $('map-rows').querySelectorAll('select').forEach((select) => {
+      select.addEventListener('change', (event) => {
+        const row = data.cameras[Number(select.dataset.row)];
+        row.stream_id = event.target.value;
+        const badge = event.target.closest('tr').querySelector('.badge');
+        badge.className = 'badge ' + (row.stream_id ? 'ok' : 'no');
+        badge.textContent = row.stream_id ? 'сопоставлено' : 'нет потока';
+      });
+    });
+  }
+
+  function escapeHtml(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[ch]);
+  }
+
+  async function save() {
+    if (!importData) return;
+    const url = $('sec-url').value.trim();
+    const token = $('sec-token').value.trim();
+    setStatus('save-status', 'Сохранение…');
+    try {
+      const response = await fetch('/api/integration/security/save', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({url, token, cameras: importData.cameras}),
+      });
+      const data = await response.json();
+      if (!data.ok) throw new Error(data.error || 'Ошибка сохранения');
+      setStatus('save-status', 'Сохранено камер: ' + data.saved);
+    } catch (error) {
+      setStatus('save-status', 'Ошибка: ' + error.message, true);
+    }
+  }
+
+  $('btn-import').addEventListener('click', importObjects);
+  $('btn-save').addEventListener('click', save);
+  $('btn-cancel').addEventListener('click', () => {
+    $('result-card').hidden = true; importData = null;
+    setStatus('import-status', ''); setStatus('save-status', '');
+  });
+})();
+</script>
+</body>
+</html>
