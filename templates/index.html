@@ -368,6 +368,20 @@
             .footer-monitor { display: none; }
         }
     </style>
+
+<style id="viewer-auto-grid">
+  /* Автосетка как в Security: одна камера — на весь экран */
+  #grid.layout-auto{display:grid;gap:10px;height:calc(100vh - 210px);
+    grid-template-columns:repeat(auto-fit,minmax(320px,1fr));grid-auto-rows:minmax(200px,1fr);}
+  #grid.layout-auto[data-count="1"]{grid-template-columns:1fr;grid-auto-rows:1fr;}
+  #grid.layout-auto[data-count="1"] .cam-cell{height:100%;}
+  #grid.layout-auto[data-count="2"]{grid-template-columns:1fr 1fr;grid-auto-rows:1fr;}
+  #grid.layout-auto .cam-cell{height:100%;}
+  #grid.layout-auto[data-count="1"]{grid-template-columns:1fr!important;grid-auto-rows:1fr!important;}
+  #grid.layout-auto[data-count="1"] .cam-cell{width:100%!important;height:100%!important;aspect-ratio:auto!important;}
+  #grid.layout-auto[data-count="2"]{grid-template-columns:1fr 1fr!important;grid-auto-rows:1fr!important;}
+  #grid.layout-auto[data-count="2"] .cam-cell{width:100%!important;height:100%!important;aspect-ratio:auto!important;}
+</style>
 </head>
 <body>
 
@@ -867,6 +881,7 @@ function renderGrid(streams, layout) {
     const grid = document.getElementById('grid');
     grid.className = 'layout-' + layout;
     grid.innerHTML = '';
+    grid.dataset.count = '0';
 
     const visible = (streams || []).filter(s => s.enabled !== false);
 
@@ -891,6 +906,19 @@ function renderGrid(streams, layout) {
         return;
     }
 
+    grid.dataset.count = String(visible.length);
+    grid.style.width = '100%';
+    if (layout === 'auto') {
+        grid.style.height = 'calc(100vh - 210px)';
+        grid.style.gridAutoRows = '1fr';
+        if (visible.length === 1) grid.style.gridTemplateColumns = '1fr';
+        else if (visible.length === 2) grid.style.gridTemplateColumns = '1fr 1fr';
+        else grid.style.gridTemplateColumns = '';
+    } else {
+        grid.style.height = '';
+        grid.style.gridTemplateColumns = '';
+        grid.style.gridAutoRows = '';
+    }
     visible.forEach(s => {
         const cell = document.createElement('div');
         cell.className = 'cam-cell';
