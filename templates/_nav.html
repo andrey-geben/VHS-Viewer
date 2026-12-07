@@ -137,6 +137,8 @@
         {% if user and user.role == 'admin' %}
         <a href="{{ url_for('hardware_page') }}"
            class="vhs-nav-link{% if ep == 'hardware_page' %} active{% endif %}">Железо</a>
+        <a href="{{ url_for('monitoring_page') }}"
+           class="vhs-nav-link{% if ep == 'monitoring_page' %} active{% endif %}">Мониторинг</a>
         {% endif %}
         <a href="{{ url_for('integrations.system_page') }}"
            class="vhs-nav-link{% if ep == 'integrations.system_page' %} active{% endif %}">Система</a>

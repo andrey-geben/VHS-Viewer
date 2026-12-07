@@ -21,6 +21,7 @@ VHS-Viewer — компактный веб-клиент для просмотр�
 import hmac
 import json
 import logging
+from logging.handlers import RotatingFileHandler
 import os
 import re
 from urllib.parse import urlsplit
@@ -105,7 +106,8 @@ _console.setFormatter(
         datefmt="%Y-%m-%d %H:%M:%S",
     )
 )
-_file = logging.FileHandler(LOG_DIR / "vhs-viewer.log", encoding="utf-8")
+_file = RotatingFileHandler(LOG_DIR / "vhs-viewer.log", maxBytes=10 * 1024 * 1024,
+                            backupCount=5, encoding="utf-8")
 _file.setFormatter(
     logging.Formatter(
         "%(asctime)s [%(levelname)s] %(name)s: %(message)s",
@@ -119,6 +121,12 @@ logging.basicConfig(
     force=True,
 )
 logger = logging.getLogger("vhs-viewer")
+
+try:
+    import monitoring as vhs_monitoring
+    vhs_monitoring.setup_syslog()
+except Exception:
+    logger.exception("monitoring init failed")
 
 logger.info("=" * 60)
 logger.info(APP_FOOTER)
@@ -308,6 +316,50 @@ app = Flask(
     template_folder=str(RES_DIR / "templates"),
 )
 app.secret_key = _load_secret_key()
+
+_audit = None
+try:
+    import monitoring as vhs_monitoring
+    _audit = vhs_monitoring.get_audit()
+except Exception:
+    _audit = None
+
+
+@app.after_request
+def _audit_request(response):
+    try:
+        if _audit is None:
+            return response
+        method = request.method.upper()
+        path = request.path or ""
+        if method in ("POST", "PUT", "PATCH", "DELETE"):
+            user = getattr(g, "user", None) or {}
+            actor = user.get("username") if isinstance(user, dict) else ""
+            role = user.get("role") if isinstance(user, dict) else ""
+            action = "login" if path == "/login" else (method + " " + path)
+            target = ""
+            details = ""
+            if path == "/login":
+                username = (request.form.get("username") or "").strip()
+                actor = username or actor
+                ok = response.status_code in (301, 302, 303)
+                action = "login_ok" if ok else "login_failed"
+                details = "вход " + ("успешен" if ok else "отклонён")
+                if not ok:
+                    logger.warning("Неудачный вход: %s (%s)", username, request.remote_addr)
+            else:
+                payload = request.get_json(silent=True)
+                if isinstance(payload, dict):
+                    target = str(payload.get("path") or payload.get("name") or payload.get("url") or "")[:300]
+            _audit.record(
+                action=action, actor=actor or "", role=role or "",
+                ip=request.remote_addr or "", target=target,
+                status=response.status_code, details=details,
+            )
+    except Exception:
+        logger.exception("audit hook failed")
+    return response
+
 
 
 # ----------------------------------------------------------------------
@@ -3212,6 +3264,81 @@ def integration_clip():
     if safe is None:
         return jsonify({"error": "file missing"}), 404
     return send_file(str(safe), mimetype="video/mp4", conditional=True)
+
+
+# ======================================================================
+# Мониторинг, аудит, диагностика
+# ======================================================================
+@app.get("/metrics")
+def metrics():
+    import monitoring as vhs_monitoring
+    cfg = vhs_monitoring.observability_cfg().get("prometheus") or {}
+    token = str(cfg.get("token") or "")
+    if token and request.args.get("token") != token:
+        return jsonify({"error": "unauthorized"}), 401
+    if not cfg.get("enabled", True) and request.remote_addr not in ("127.0.0.1", "::1"):
+        return jsonify({"error": "metrics disabled"}), 403
+    return app.response_class(vhs_monitoring.prometheus_metrics(), mimetype="text/plain")
+
+
+@app.route("/monitoring")
+@auth_mod.admin_required
+def monitoring_page():
+    return render_template("monitoring.html", user=g.user, app_footer=APP_FOOTER,
+                           version=__version__)
+
+
+@app.get("/api/monitoring/status")
+@auth_mod.admin_required
+def api_monitoring_status():
+    import monitoring as vhs_monitoring
+    return jsonify(vhs_monitoring.collect_status())
+
+
+@app.get("/api/monitoring/audit")
+@auth_mod.admin_required
+def api_monitoring_audit():
+    import monitoring as vhs_monitoring
+    limit = request.args.get("limit", 200, type=int)
+    return jsonify({"ok": True, "items": vhs_monitoring.get_audit().tail(limit)})
+
+
+@app.get("/api/monitoring/diagnostics")
+@auth_mod.admin_required
+def api_monitoring_diagnostics():
+    import monitoring as vhs_monitoring
+    hint = (request.args.get("hint") or "").strip()
+    bundle = vhs_monitoring.build_diagnostics(hint)
+    vhs_monitoring.get_audit().record(action="diagnostics", actor=(g.user or {}).get("username", ""),
+                                      role=(g.user or {}).get("role", ""), ip=request.remote_addr or "",
+                                      target=bundle.name, status=200)
+    return send_file(str(bundle), mimetype="application/zip", as_attachment=True,
+                     download_name=bundle.name)
+
+
+@app.post("/api/monitoring/syslog")
+@auth_mod.admin_required
+def api_monitoring_syslog():
+    data = request.get_json(silent=True) or {}
+    cfg = load_config()
+    observability = cfg.get("observability")
+    if not isinstance(observability, dict):
+        observability = {}
+    syslog = observability.get("syslog")
+    if not isinstance(syslog, dict):
+        syslog = {}
+    syslog.update({
+        "enabled": bool(data.get("enabled")),
+        "host": str(data.get("host") or "127.0.0.1")[:200],
+        "port": int(data.get("port") or 514),
+        "protocol": "tcp" if str(data.get("protocol") or "udp").lower() == "tcp" else "udp",
+    })
+    observability["syslog"] = syslog
+    cfg["observability"] = observability
+    with open(CONFIG_PATH, "w", encoding="utf-8") as handle:
+        yaml.safe_dump(cfg, handle, allow_unicode=True, sort_keys=False)
+    return jsonify({"ok": True, "syslog": syslog,
+                    "note": "Изменения применятся после перезапуска Viewer"})
 
 if __name__ == "__main__":
     cfg = load_config()
