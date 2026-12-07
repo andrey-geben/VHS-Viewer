@@ -151,6 +151,46 @@ class StreamWorker(threading.Thread):
 
         return out
 
+
+    def _postprocess(self, detections: list[dict], frame) -> list[dict]:
+        """Геометрическая проверка: убирает собак/объекты на вертикальной фигуре.
+
+        Человек в кадре — вытянутый по вертикали bbox. Если YOLO назвал его
+        «собакой» или «объектом», но пропорции человеческие — переклассифицируем.
+        """
+        try:
+            height, width = frame.shape[0], frame.shape[1]
+        except Exception:
+            return detections
+        result = []
+        for det in detections or []:
+            category = str(det.get("category") or "")
+            bbox = det.get("bbox") or ()
+            if len(bbox) != 4:
+                continue
+            bw, bh = float(bbox[2]), float(bbox[3])
+            if bw <= 0 or bh <= 0:
+                continue
+            aspect = bh / bw
+            conf = float(det.get("confidence") or 0)
+            if category in ("animal", "object") and aspect > 1.35 and bh >= 0.3 * height:
+                det = dict(det)
+                det["category"] = "person"
+                det["label"] = "person"
+                det["label_ru"] = "человек"
+                det["confidence"] = max(0.5, min(conf, 0.85))
+                det["reclassified_from"] = category
+                category = "person"
+            if category == "person":
+                if aspect < 1.05:
+                    continue
+                if bh < 0.22 * height:
+                    continue
+                if conf < 0.5:
+                    continue
+            result.append(det)
+        return result
+
     def _analyzer_loop(self, slot: _FrameSlot):
         sid = self.stream["id"]
         last_seq = 0
@@ -179,6 +219,7 @@ class StreamWorker(threading.Thread):
                 continue
 
             detections = self._run_all_detectors(frame)
+            detections = self._postprocess(detections, frame)
             detections = self._apply_cooldown(detections)
 
             if detections:

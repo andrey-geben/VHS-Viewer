@@ -26,6 +26,7 @@ import os
 import re
 from urllib.parse import urlsplit
 import sys
+import threading
 import time
 import webbrowser
 from datetime import datetime
@@ -318,6 +319,37 @@ app = Flask(
     template_folder=str(RES_DIR / "templates"),
 )
 app.secret_key = _load_secret_key()
+
+
+# ======================================================================
+# Heartbeat в Streamer: пока Viewer жив, motion-детектор на Streamer спит
+# ======================================================================
+def _viewer_heartbeat_loop():
+    import socket as _socket
+    import time as _time
+
+    while True:
+        try:
+            cfg = load_config()
+            analytics = cfg.get("analytics") if isinstance(cfg.get("analytics"), dict) else {}
+            url = str(analytics.get("streamer_url") or "").rstrip("/")
+            key = os.environ.get("VHS_STREAMER_KEY", "").strip()
+            if url:
+                response = requests.post(
+                    url + "/api/integration/viewer/heartbeat",
+                    json={"name": _socket.gethostname(), "role": "analytics"},
+                    headers={"X-VHS-Key": key, "X-VHS-Service": "viewer"},
+                    timeout=5,
+                )
+                if response.status_code == 401:
+                    logger.warning("Viewer heartbeat: Streamer отклонил ключ")
+        except Exception as exc:
+            logger.debug("Viewer heartbeat failed: %s", exc)
+        _time.sleep(30)
+
+threading.Thread(target=_viewer_heartbeat_loop, name="viewer-heartbeat", daemon=True).start()
+logger.info("heartbeat в Streamer запущен")
+
 
 _audit = None
 try:
