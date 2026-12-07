@@ -343,7 +343,7 @@ def _csrf_protect():
         return None
     expected = session.get("_csrf")
     provided = request.headers.get(CSRF_HEADER) or request.form.get("_csrf", "")
-    if not expected or not provided or not hmac.compare_digest(expected, provided):
+    if not expected or not provided or not hmac.compare_digest(str(expected).encode("utf-8"), str(provided).encode("utf-8")):
         if request.path.startswith("/api/") or "application/json" in request.headers.get(
             "Accept", ""
         ):
@@ -1120,7 +1120,7 @@ def _integration_token_ok() -> bool:
         or request.headers.get("X-Ingest-Token")
         or ""
     ).strip()
-    return bool(expected) and hmac.compare_digest(expected, provided)
+    return bool(expected) and hmac.compare_digest(str(expected).encode("utf-8"), str(provided).encode("utf-8"))
 
 
 @app.get("/api/integration/state")
