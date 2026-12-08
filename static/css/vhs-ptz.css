@@ -1,0 +1,149 @@
+/* VHS PTZ — единая панель управления как в Streamer */
+.vhs-ptz-panel,
+.cam-ptz-panel {
+  position: absolute;
+  top: 44px;
+  right: 8px;
+  z-index: 8;
+  width: 190px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-radius: 12px;
+  border: 1px solid rgba(73, 198, 212, .35);
+  background: rgba(4, 14, 20, .94);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, .5);
+  backdrop-filter: blur(6px);
+}
+
+.vhs-ptz-head,
+.cam-ptz-panel .ptz-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #9fd8e4;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+
+.vhs-ptz-head button,
+.cam-ptz-panel .ptz-close {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  background: transparent;
+  color: #cfe6ef;
+  cursor: pointer;
+  line-height: 1;
+  padding: 0;
+}
+
+.vhs-ptz-grid,
+.cam-ptz-panel .ptz-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.vhs-ptz-grid button,
+.cam-ptz-panel .ptz-b {
+  height: 38px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  background: rgba(255, 255, 255, .04);
+  color: #e6f6fa;
+  font-size: 16px;
+  cursor: pointer;
+  padding: 0;
+  line-height: 1;
+}
+
+.vhs-ptz-grid button:hover,
+.cam-ptz-panel .ptz-b:hover {
+  border-color: #49c6d4;
+  color: #49c6d4;
+  background: rgba(73, 198, 212, .12);
+}
+
+.vhs-ptz-grid .vhs-ptz-home,
+.cam-ptz-panel .ptz-home {
+  color: #f0c27a;
+}
+
+.vhs-ptz-zoom,
+.cam-ptz-panel .ptz-zoom {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.vhs-ptz-zoom button,
+.cam-ptz-panel .ptz-zoom .ptz-b {
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  background: rgba(255, 255, 255, .04);
+  color: #e6f6fa;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.vhs-ptz-stop {
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 127, 127, .45);
+  background: rgba(255, 127, 127, .12);
+  color: #ff9a9a;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+
+.vhs-ptz-status {
+  min-height: 12px;
+  color: #7f97a6;
+  font-size: 9.5px;
+  text-align: center;
+}
+
+.vhs-ptz-panel[hidden] {
+  display: none !important;
+}
+
+
+/* кнопка PTZ на плитке Security/Viewer */
+.mosaic-ptz-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  left: auto !important;
+  z-index: 6;
+  width: auto !important;
+  max-width: 64px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, .16);
+  background: rgba(4, 16, 22, .66);
+  color: #cfe6ef;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+}
+
+.mosaic-ptz-btn:hover,
+.mosaic-ptz-btn.available {
+  border-color: rgba(73, 198, 212, .55);
+  color: #49c6d4;
+}
