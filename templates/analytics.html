@@ -463,9 +463,12 @@
   </div>
 
   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px">
-    <label title="Файл весов модели YOLO">Модель
-      <input id="depth-model" style="width:100%" placeholder="yolov8n.pt">
-      <span class="muted" style="font-size:10px;line-height:1.4">yolov8n — самая быстрая, yolov8s/m — точнее, но тяжелее. Меняйте только если модель скачана на машине Viewer.</span>
+    <label title="Модель распознавания объектов">Модель
+      <select id="depth-model-select" style="width:100%">
+        <option value="yolov8n.pt">YOLOv8n — очень быстро, базовая точность</option>
+      </select>
+      <input id="depth-model-custom" style="width:100%;display:none;margin-top:6px" placeholder="имя файла, например custom.pt">
+      <span class="muted" id="depth-model-hint" style="font-size:10px;line-height:1.45"></span>
     </label>
     <label title="Насколько уверенно модель должна «увидеть» объект">Порог объектов
       <input id="depth-object-conf" type="number" min="0.05" max="0.95" step="0.05" style="width:100%">
@@ -521,11 +524,57 @@
     balance:  {model:'yolov8n.pt', object_conf:0.5,  plate_conf:0.5, conf:0.5, every:2, imgsz:416},
     accurate: {model:'yolov8n.pt', object_conf:0.55, plate_conf:0.55, conf:0.55, every:1, imgsz:640}
   };
+  let modelCatalog = [];
+
+  function modelHint() {
+    const value = $('depth-model-select').value;
+    if (value === "__custom__") {
+      $('depth-model-custom').style.display = 'block';
+      $('depth-model-hint').textContent = 'Укажите имя файла .pt — он должен лежать рядом с Viewer или скачается автоматически.';
+      return;
+    }
+    $('depth-model-custom').style.display = 'none';
+    const item = modelCatalog.find((entry) => entry.id === value);
+    $('depth-model-hint').textContent = item
+      ? item.title + ' · ' + item.params + ' · ' + item.speed + ' · точность: ' + item.accuracy +
+        (item.downloaded ? ' · уже скачана (' + (item.size_mb || '?') + ' МБ)' : ' · будет скачана при старте')
+      : '';
+  }
+
+  async function loadModels() {
+    try {
+      const response = await fetch('/api/analytics/models', {credentials: 'same-origin'});
+      const data = await response.json();
+      modelCatalog = data.models || [];
+      const select = $('depth-model-select');
+      select.innerHTML = '';
+      for (const item of modelCatalog) {
+        const option = document.createElement('option');
+        option.value = item.id;
+        option.textContent = item.title + ' — ' + item.speed + (item.downloaded ? ' ✓' : '');
+        select.appendChild(option);
+      }
+      const custom = document.createElement('option');
+      custom.value = '__custom__';
+      custom.textContent = 'Другая модель (своя .pt)…';
+      select.appendChild(custom);
+      const known = modelCatalog.some((item) => item.id === (data.current || ''));
+      if (known) {
+        select.value = data.current;
+      } else {
+        select.value = '__custom__';
+        $('depth-model-custom').value = data.current || '';
+      }
+      modelHint();
+    } catch (error) {}
+  }
+
+  $('depth-model-select').addEventListener('change', modelHint);
+  loadModels();
   async function load(){
     const r = await fetch('/api/analytics/options', {credentials:'same-origin'});
     if (!r.ok) return;
     const d = await r.json();
-    $('depth-model').value = d.object_model || '';
     $('depth-object-conf').value = d.object_conf;
     $('depth-plate-conf').value = d.plate_conf;
     $('depth-conf').value = d.conf_threshold;
@@ -548,7 +597,7 @@
   });
   $('depth-save').addEventListener('click', async () => {
     const r = await fetch('/api/analytics/options', {method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin',
-      body: JSON.stringify({object_model:$('depth-model').value, object_conf:Number($('depth-object-conf').value),
+      body: JSON.stringify({object_model:($('depth-model-select').value === '__custom__' ? $('depth-model-custom').value : $('depth-model-select').value), object_conf:Number($('depth-object-conf').value),
         plate_conf:Number($('depth-plate-conf').value), conf_threshold:Number($('depth-conf').value),
         analyze_every_n:Number($('depth-every').value), object_imgsz:Number($('depth-imgsz').value),
         objects_per_camera:$('depth-per-camera').checked})});

@@ -3516,6 +3516,52 @@ def api_streams_sync():
     cfg = load_config()
     return jsonify({"ok": ok, "message": message, "streams": cfg.get("streams") or []})
 
+
+MODEL_CATALOG = [
+    {"id": "yolov8n.pt", "title": "YOLOv8n", "params": "3.2M", "speed": "очень быстро",
+     "accuracy": "базовая", "note": "Jetson, слабый CPU; текущий выбор"},
+    {"id": "yolo11n.pt", "title": "YOLO11n", "params": "2.6M", "speed": "очень быстро",
+     "accuracy": "чуть выше v8n", "note": "новее, обычно точнее на том же железе"},
+    {"id": "yolov8s.pt", "title": "YOLOv8s", "params": "11.2M", "speed": "быстро",
+     "accuracy": "выше", "note": "средний CPU или лёгкий GPU"},
+    {"id": "yolo11s.pt", "title": "YOLO11s", "params": "9.4M", "speed": "быстро",
+     "accuracy": "выше", "note": "баланс для среднего железа"},
+    {"id": "yolov8m.pt", "title": "YOLOv8m", "params": "25.9M", "speed": "средне",
+     "accuracy": "хорошая", "note": "нужен GPU"},
+    {"id": "yolov8l.pt", "title": "YOLOv8l", "params": "43.7M", "speed": "медленно",
+     "accuracy": "высокая", "note": "GPU"},
+    {"id": "yolov8x.pt", "title": "YOLOv8x", "params": "68.2M", "speed": "очень медленно",
+     "accuracy": "максимальная", "note": "мощный GPU"},
+]
+
+
+@app.get("/api/analytics/models")
+@auth_mod.admin_required
+def api_analytics_models():
+    """Список моделей: известные + уже скачанные локально."""
+    cfg = load_config()
+    analytics = cfg.get("analytics") if isinstance(cfg.get("analytics"), dict) else {}
+    current = str(analytics.get("object_model") or "yolov8n.pt")
+    local = {}
+    for path in CONFIG_PATH.parent.glob("*.pt"):
+        try:
+            local[path.name] = round(path.stat().st_size / 1024 / 1024, 1)
+        except OSError:
+            continue
+    models = []
+    for item in MODEL_CATALOG:
+        entry = dict(item)
+        entry["downloaded"] = item["id"] in local
+        entry["size_mb"] = local.get(item["id"])
+        models.append(entry)
+    known = {item["id"] for item in MODEL_CATALOG}
+    for name, size in sorted(local.items()):
+        if name not in known:
+            models.append({"id": name, "title": name, "params": "—", "speed": "—",
+                           "accuracy": "своя модель", "note": "локальный файл",
+                           "downloaded": True, "size_mb": size})
+    return jsonify({"ok": True, "current": current, "models": models})
+
 if __name__ == "__main__":
     cfg = load_config()
     sec = cfg.get("security", {})
