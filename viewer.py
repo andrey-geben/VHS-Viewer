@@ -3562,6 +3562,42 @@ def api_analytics_models():
                            "downloaded": True, "size_mb": size})
     return jsonify({"ok": True, "current": current, "models": models})
 
+
+def _restart_service_process(script_name: str) -> None:
+    """Перезапуск сервиса: systemd сделает это сам, на Windows — новый процесс."""
+    import os
+    import subprocess
+    import sys
+    import time
+
+    time.sleep(1.2)
+    root = str(Path(__file__).resolve().parent)
+    script = os.path.join(root, script_name)
+    try:
+        if os.name == "nt":
+            code = ("import time, runpy; time.sleep(4.0); "
+                    "runpy.run_path(%r, run_name='__main__')" % script)
+            flags = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+            subprocess.Popen([sys.executable, "-c", code], cwd=root,
+                             creationflags=flags, close_fds=True)
+        else:
+            subprocess.Popen([sys.executable, script], cwd=root, start_new_session=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:
+        pass
+    os._exit(0)
+
+
+
+
+@app.post("/api/system/restart")
+@auth_mod.admin_required
+def api_system_restart():
+    import threading
+
+    threading.Thread(target=_restart_service_process, args=("viewer.py",), daemon=True).start()
+    return jsonify({"ok": True, "message": "Сервис перезапускается…"})
+
 if __name__ == "__main__":
     cfg = load_config()
     sec = cfg.get("security", {})
