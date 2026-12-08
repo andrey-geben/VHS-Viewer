@@ -327,12 +327,17 @@ body.mosaic-body .mosaic-grid[data-count="2"] {
 
 /* Streamer: страница «Оператор» имеет собственные inline-стили — перекрываем */
 .streamer-mosaic .cam-grid {
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)) !important;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 12px !important;
 }
 
 .streamer-mosaic .cam-grid:has(> .cam-card:only-child) {
   grid-template-columns: 1fr !important;
+}
+
+.streamer-mosaic .cam-grid:has(> .cam-card:only-child) {
+  grid-template-columns: 1fr !important;
+  width: 100% !important;
 }
 
 .streamer-mosaic .cam-card {

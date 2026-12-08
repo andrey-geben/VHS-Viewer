@@ -57,6 +57,8 @@
     var map = MAPS[service];
     if (!map) return;
     var path = window.location.pathname.replace(/\/+$/, '') || '/';
+    // На верхнем уровне крошки не нужны — только для вложенных разделов.
+    if (path === '/' || path.split('/').filter(Boolean).length < 2) return;
 
     var crumbs = [{title: 'Главная', href: '/'}];
     var parts = path.split('/').filter(Boolean);
