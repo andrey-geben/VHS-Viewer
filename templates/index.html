@@ -385,6 +385,24 @@
 <link rel="stylesheet" href="/static/css/vhs-mosaic.css?v=1">
 <link rel="stylesheet" href="/static/css/vhs-ptz.css?v=1">
 <script src="/static/js/vhs-ptz.js?v=1" defer></script>
+<style>
+.cam-archive-btn{position:absolute;top:8px;right:52px;z-index:4;width:32px;height:26px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;border:1px solid rgba(255,255,255,.16);background:rgba(4,16,22,.66);color:#eaf6fa;font-size:12px;cursor:pointer;backdrop-filter:blur(4px)}
+.cam-archive-btn:hover{border-color:#49c6d4;color:#49c6d4}
+.v-arch-modal{position:fixed;inset:0;z-index:1200;display:none;align-items:center;justify-content:center;padding:14px;background:rgba(2,8,12,.9)}
+.v-arch-modal.open{display:flex}
+.v-arch-dialog{width:min(1180px,97vw);max-height:92vh;display:flex;flex-direction:column;border:1px solid #2a4152;border-radius:10px;background:#081820;overflow:hidden}
+.v-arch-head{display:flex;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid #2a4152;flex-wrap:wrap}
+.v-arch-head b{flex:1;min-width:160px;font-size:13px;color:#dceff5}
+.v-arch-head input[type=date]{background:#08151d;color:#dceff5;border:1px solid #2e4657;border-radius:4px;padding:5px 7px;font-size:11px}
+.v-arch-head button{width:28px;height:28px;padding:0;border:1px solid #6b3038;border-radius:6px;background:#6b3038;color:#ffd9dc;cursor:pointer}
+.v-arch-body{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:10px;padding:10px;min-height:0;overflow:auto}
+.v-arch-video video{width:100%;max-height:62vh;background:#000;border-radius:6px;display:block}
+.v-arch-list{display:flex;flex-direction:column;gap:5px;max-height:62vh;overflow:auto}
+.v-arch-list button{display:flex;justify-content:space-between;gap:8px;text-align:left;background:#0b1b24;border:1px solid #2a4152;border-radius:6px;color:#dceff5;padding:7px 8px;font-size:10.5px;cursor:pointer}
+.v-arch-list button:hover,.v-arch-list button.active{border-color:#49c6d4;background:rgba(73,198,212,.1)}
+.v-arch-empty{padding:18px;text-align:center;color:#8fa8ba;font-size:11px}
+@media(max-width:900px){.v-arch-body{grid-template-columns:1fr}}
+</style>
 </head>
 <body>
 
@@ -423,6 +441,20 @@
     {% endif %}
     <a href="/about">О программе</a>
 </footer>
+
+<div class="v-arch-modal" id="v-arch-modal" aria-hidden="true">
+  <div class="v-arch-dialog" role="dialog" aria-modal="true">
+    <div class="v-arch-head">
+      <b id="v-arch-title">Архив камеры</b>
+      <input type="date" id="v-arch-date">
+      <button type="button" id="v-arch-close">✕</button>
+    </div>
+    <div class="v-arch-body">
+      <div class="v-arch-video"><video id="v-arch-video" controls playsinline></video></div>
+      <div class="v-arch-list" id="v-arch-list"><div class="v-arch-empty">Загрузка…</div></div>
+    </div>
+  </div>
+</div>
 
 <div class="ptz-overlay" id="ptz-overlay">
   <div class="ptz-card">
@@ -952,6 +984,17 @@ function renderGrid(streams, layout) {
             openViewerPtz(cell.dataset.cameraId, s.name);
         });
         cell.appendChild(ptzBtn);
+
+        const archBtn = document.createElement('button');
+        archBtn.type = 'button';
+        archBtn.className = 'cam-archive-btn';
+        archBtn.textContent = '📼';
+        archBtn.title = 'Архив камеры';
+        archBtn.addEventListener('click', (event) => {
+            event.stopPropagation();
+            openViewerArchive(cell.dataset.cameraId, s.name || cell.dataset.cameraId);
+        });
+        cell.appendChild(archBtn);
 
         const err = document.createElement('div');
         err.className = 'cam-error';
@@ -1646,6 +1689,63 @@ document.getElementById('ptz-invert')?.addEventListener('click', async () => {
         history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
     }, 150);
 })();
+
+window.viewerArchiveCamera = null;
+window.openViewerArchive = async function (cameraId, name) {
+    window.viewerArchiveCamera = cameraId;
+    document.getElementById('v-arch-title').textContent = 'Архив · ' + (name || cameraId);
+    document.getElementById('v-arch-modal').classList.add('open');
+    document.getElementById('v-arch-modal').setAttribute('aria-hidden', 'false');
+    await window.loadViewerArchiveClips();
+};
+window.loadViewerArchiveClips = async function () {
+    const list = document.getElementById('v-arch-list');
+    list.innerHTML = '<div class="v-arch-empty">Загрузка…</div>';
+    const params = new URLSearchParams({camera: window.viewerArchiveCamera, limit: '300'});
+    const date = document.getElementById('v-arch-date').value;
+    if (date) params.set('date', date);
+    try {
+        const response = await fetch('/api/archive/clips?' + params.toString(), {credentials: 'same-origin'});
+        const data = await response.json();
+        const clips = data.clips || [];
+        if (!clips.length) { list.innerHTML = '<div class="v-arch-empty">Записей нет. Проверьте настройки архива.</div>'; return; }
+        list.innerHTML = clips.map((clip, index) =>
+            '<button type="button" data-vclip="' + index + '"><span>' + (clip.iso || '').replace('T', ' ').slice(11, 19) +
+            ' · ' + (clip.category || '') + '</span><span>' + Math.round((clip.size || 0) / 1024) + ' КБ</span></button>'
+        ).join('');
+        list.querySelectorAll('[data-vclip]').forEach((button) => button.addEventListener('click', () => {
+            list.querySelectorAll('[data-vclip]').forEach((item) => item.classList.remove('active'));
+            button.classList.add('active');
+            window.playViewerArchive(clips[Number(button.dataset.vclip)]);
+        }));
+        if (clips[0]) window.playViewerArchive(clips[0]);
+    } catch (error) {
+        list.innerHTML = '<div class="v-arch-empty">Ошибка: ' + error.message + '</div>';
+    }
+};
+window.playViewerArchive = function (clip) {
+    if (!clip) return;
+    const path = String(clip.path || '').split('/').map(encodeURIComponent).join('/');
+    const video = document.getElementById('v-arch-video');
+    video.src = '/archive/file/' + path;
+    video.play().catch(() => {});
+};
+window.closeViewerArchive = function () {
+    const modal = document.getElementById('v-arch-modal');
+    modal.classList.remove('open');
+    modal.setAttribute('aria-hidden', 'true');
+    const video = document.getElementById('v-arch-video');
+    video.pause(); video.removeAttribute('src'); video.load();
+};
+document.getElementById('v-arch-close')?.addEventListener('click', window.closeViewerArchive);
+document.getElementById('v-arch-modal')?.addEventListener('click', (event) => {
+    if (event.target.id === 'v-arch-modal') window.closeViewerArchive();
+});
+document.getElementById('v-arch-date')?.addEventListener('change', window.loadViewerArchiveClips);
+document.addEventListener('keydown', (event) => {
+    const modal = document.getElementById('v-arch-modal');
+    if (event.key === 'Escape' && modal && modal.classList.contains('open')) window.closeViewerArchive();
+});
 </script>
 
 </body>
