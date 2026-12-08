@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru">
 <head>
-    <meta charset="utf-8">
+    <meta charset="utf-8"><meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Аналитика — VHS-Viewer</title>
     <style>
@@ -468,6 +468,11 @@
         <option value="yolov8n.pt">YOLOv8n — очень быстро, базовая точность</option>
       </select>
       <input id="depth-model-custom" style="width:100%;display:none;margin-top:6px" placeholder="имя файла, например custom.pt">
+      <div id="depth-model-upload" style="display:none;margin-top:8px;padding:8px;border:1px dashed #2a3b4a;border-radius:6px">
+        <input type="file" id="depth-model-file" accept=".pt" style="font-size:10px;max-width:100%">
+        <button type="button" id="depth-model-upload-btn" style="margin-top:6px;padding:5px 10px;font-size:11px">Загрузить и проверить</button>
+        <div class="muted" id="depth-model-upload-status" style="font-size:10px;margin-top:5px;line-height:1.4">Файл .pt проверяется через Ultralytics: должны читаться классы модели.</div>
+      </div>
       <span class="muted" id="depth-model-hint" style="font-size:10px;line-height:1.45"></span>
     </label>
     <label title="Насколько уверенно модель должна «увидеть» объект">Порог объектов
@@ -530,10 +535,12 @@
     const value = $('depth-model-select').value;
     if (value === "__custom__") {
       $('depth-model-custom').style.display = 'block';
+      $('depth-model-upload').style.display = 'block';
       $('depth-model-hint').textContent = 'Укажите имя файла .pt — он должен лежать рядом с Viewer или скачается автоматически.';
       return;
     }
     $('depth-model-custom').style.display = 'none';
+    $('depth-model-upload').style.display = 'none';
     const item = modelCatalog.find((entry) => entry.id === value);
     $('depth-model-hint').textContent = item
       ? item.title + ' · ' + item.params + ' · ' + item.speed + ' · точность: ' + item.accuracy +
@@ -568,6 +575,48 @@
       modelHint();
     } catch (error) {}
   }
+
+  $('depth-model-upload-btn').addEventListener('click', async () => {
+    const input = $('depth-model-file');
+    const status = $('depth-model-upload-status');
+    if (!input.files || !input.files.length) {
+      status.textContent = 'Сначала выберите файл .pt';
+      return;
+    }
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    const body = new FormData();
+    body.append('file', input.files[0]);
+    status.textContent = 'Проверяю модель…';
+    try {
+      const response = await fetch('/api/analytics/models/upload', {
+        method: 'POST', credentials: 'same-origin',
+        headers: {'X-CSRF-Token': meta ? meta.content : ''}, body: body
+      });
+      const data = await response.json();
+      if (!data.ok) {
+        status.textContent = 'Ошибка: ' + (data.error || 'не удалось загрузить');
+        return;
+      }
+      const select = $('depth-model-select');
+      let option = Array.from(select.options).find((item) => item.value === data.model);
+      if (!option) {
+        option = document.createElement('option');
+        option.value = data.model;
+        select.appendChild(option);
+      }
+      option.textContent = data.model + ' — своя модель ✓ (' + data.classes + ' классов)';
+      select.value = data.model;
+      $('depth-model-custom').value = data.model;
+      $('depth-model-custom').style.display = 'none';
+      $('depth-model-upload').style.display = 'none';
+      status.textContent = 'Модель проверена: ' + data.classes + ' классов, задача ' + data.task;
+      modelCatalog.push({id: data.model, title: data.model, params: '—', speed: '—',
+                         accuracy: 'своя модель', note: 'загружена', downloaded: true, size_mb: null});
+      modelHint();
+    } catch (error) {
+      status.textContent = 'Ошибка загрузки: ' + error.message;
+    }
+  });
 
   $('depth-model-select').addEventListener('change', modelHint);
   loadModels();

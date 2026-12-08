@@ -3598,6 +3598,68 @@ def api_system_restart():
     threading.Thread(target=_restart_service_process, args=("viewer.py",), daemon=True).start()
     return jsonify({"ok": True, "message": "Сервис перезапускается…"})
 
+
+@app.post("/api/analytics/models/upload")
+@auth_mod.admin_required
+def api_analytics_model_upload():
+    """Загрузка своей модели .pt с проверкой, что Ultralytics её принимает."""
+    import os
+    import tempfile
+
+    file = request.files.get("file")
+    if file is None or not file.filename:
+        return jsonify({"ok": False, "error": "файл не выбран"}), 400
+    raw_name = str(file.filename)
+    name = raw_name.replace("\\", "/").split("/")[-1].strip()
+    if not name.lower().endswith(".pt"):
+        return jsonify({"ok": False, "error": "поддерживается только формат .pt (YOLO)"}), 400
+    safe = "".join(ch for ch in name if ch.isalnum() or ch in "-_. ").strip().replace(" ", "_")
+    if not safe.lower().endswith(".pt") or safe in (".pt",):
+        return jsonify({"ok": False, "error": "некорректное имя файла"}), 400
+
+    data = file.read()
+    if not data or len(data) < 1024:
+        return jsonify({"ok": False, "error": "файл слишком мал и не похож на модель"}), 400
+    if len(data) > 300 * 1024 * 1024:
+        return jsonify({"ok": False, "error": "файл больше 300 МБ"}), 400
+    if data[:2] != b"PK":
+        return jsonify({"ok": False, "error": "это не .pt-файл YOLO (нет zip-контейнера)"}), 400
+
+    models_dir = CONFIG_PATH.parent
+    final_path = models_dir / safe
+    if final_path.exists():
+        return jsonify({"ok": False, "error": "модель с таким именем уже существует"}), 409
+
+    tmp_path = None
+    try:
+        fd, tmp_name = tempfile.mkstemp(suffix=".pt", dir=str(models_dir))
+        os.close(fd)
+        tmp_path = Path(tmp_name)
+        tmp_path.write_bytes(data)
+        from ultralytics import YOLO
+
+        model = YOLO(str(tmp_path))
+        names = getattr(model, "names", None) or {}
+        if not names:
+            return jsonify({"ok": False, "error": "модель не содержит классов — вероятно, файл повреждён"}), 400
+        task = str(getattr(model, "task", "") or "detect")
+    except Exception as exc:
+        return jsonify({"ok": False, "error": "модель не прошла проверку: %s" % str(exc)[:200]}), 400
+
+    try:
+        os.replace(str(tmp_path), str(final_path))
+    except Exception as exc:
+        return jsonify({"ok": False, "error": "не удалось сохранить модель: %s" % str(exc)[:120]}), 500
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except Exception:
+                pass
+
+    logger.info("model uploaded: %s (classes=%d, task=%s)", safe, len(names), task)
+    return jsonify({"ok": True, "model": safe, "classes": len(names), "task": task})
+
 if __name__ == "__main__":
     cfg = load_config()
     sec = cfg.get("security", {})
