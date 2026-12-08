@@ -3599,6 +3599,137 @@ def api_system_restart():
     return jsonify({"ok": True, "message": "Сервис перезапускается…"})
 
 
+
+def _probe_model_isolated(path, timeout=120, memory_mb=6144):
+    """Проверить .pt в отдельном процессе с лимитом памяти и времени."""
+    import json
+    import os
+    import subprocess
+    import sys
+
+    worker = Path(__file__).resolve().parent / "model_probe.py"
+    env = dict(os.environ)
+    env["PYTHONNOUSERSITE"] = "1"
+    env["OMP_NUM_THREADS"] = "2"
+    env["MKL_NUM_THREADS"] = "2"
+    cmd = [sys.executable, str(worker), str(path)]
+    popen_kwargs = {
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.PIPE,
+        "cwd": str(Path(path).parent),
+        "env": env,
+        "encoding": "utf-8",
+        "errors": "replace",
+    }
+    job_handle = None
+    try:
+        if os.name == "nt":
+            popen_kwargs["creationflags"] = 0x08000000  # CREATE_NO_WINDOW
+            process = subprocess.Popen(cmd, **popen_kwargs)
+            job_handle = _windows_job_memory_limit(process, memory_mb)
+        else:
+            def _limit_resources():
+                import resource
+
+                limit = int(memory_mb) * 1024 * 1024
+                resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+                resource.setrlimit(resource.RLIMIT_CPU, (int(timeout), int(timeout) + 5))
+
+            popen_kwargs["preexec_fn"] = _limit_resources
+            process = subprocess.Popen(cmd, **popen_kwargs)
+    except Exception as exc:
+        return {"ok": False, "error": "не удалось запустить проверку: %s" % str(exc)[:160]}
+
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        try:
+            process.communicate(timeout=5)
+        except Exception:
+            pass
+        return {"ok": False, "error": "проверка модели превысила лимит времени (%d с)" % timeout}
+    finally:
+        if job_handle:
+            try:
+                import ctypes
+
+                ctypes.windll.kernel32.CloseHandle(job_handle)
+            except Exception:
+                pass
+
+    payload = None
+    for line in reversed((stdout or "").strip().splitlines()):
+        line = line.strip()
+        if line.startswith("{"):
+            try:
+                payload = json.loads(line)
+                break
+            except ValueError:
+                continue
+    if payload is None:
+        tail = ((stderr or "").strip() or (stdout or "").strip())[-240:]
+        return {"ok": False, "error": "проверка модели не вернула результат: %s" % (tail or "процесс завершился")}
+    if process.returncode not in (0, None) and payload.get("ok"):
+        return {"ok": False, "error": "проверка завершилась с кодом %s" % process.returncode}
+    return payload
+
+
+def _windows_job_memory_limit(process, memory_mb):
+    """Best-effort ограничение памяти процесса через Job Object (Windows)."""
+    import ctypes
+    from ctypes import wintypes
+
+    class IO_COUNTERS(ctypes.Structure):
+        _fields_ = [
+            ("ReadOperationCount", ctypes.c_ulonglong),
+            ("WriteOperationCount", ctypes.c_ulonglong),
+            ("OtherOperationCount", ctypes.c_ulonglong),
+            ("ReadTransferCount", ctypes.c_ulonglong),
+            ("WriteTransferCount", ctypes.c_ulonglong),
+            ("OtherTransferCount", ctypes.c_ulonglong),
+        ]
+
+    class JOBOBJECT_BASIC_LIMIT_INFORMATION(ctypes.Structure):
+        _fields_ = [
+            ("PerProcessUserTimeLimit", ctypes.c_longlong),
+            ("PerJobUserTimeLimit", ctypes.c_longlong),
+            ("LimitFlags", wintypes.DWORD),
+            ("MinimumWorkingSetSize", ctypes.c_size_t),
+            ("MaximumWorkingSetSize", ctypes.c_size_t),
+            ("ActiveProcessLimit", wintypes.DWORD),
+            ("Affinity", ctypes.c_size_t),
+            ("PriorityClass", wintypes.DWORD),
+            ("SchedulingClass", wintypes.DWORD),
+        ]
+
+    class JOBOBJECT_EXTENDED_LIMIT_INFORMATION(ctypes.Structure):
+        _fields_ = [
+            ("BasicLimitInformation", JOBOBJECT_BASIC_LIMIT_INFORMATION),
+            ("IoInfo", IO_COUNTERS),
+            ("ProcessMemoryLimit", ctypes.c_size_t),
+            ("JobMemoryLimit", ctypes.c_size_t),
+            ("PeakProcessMemoryUsed", ctypes.c_size_t),
+            ("PeakJobMemoryUsed", ctypes.c_size_t),
+        ]
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+    job = kernel32.CreateJobObjectW(None, None)
+    if not job:
+        return None
+    info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION()
+    info.BasicLimitInformation.LimitFlags = 0x00000100  # JOB_OBJECT_LIMIT_PROCESS_MEMORY
+    info.ProcessMemoryLimit = ctypes.c_size_t(int(memory_mb) * 1024 * 1024)
+    ok = kernel32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info))
+    if not ok:
+        kernel32.CloseHandle(job)
+        return None
+    if not kernel32.AssignProcessToJobObject(job, int(process._handle)):
+        kernel32.CloseHandle(job)
+        return None
+    return job
+
 @app.post("/api/analytics/models/upload")
 @auth_mod.admin_required
 def api_analytics_model_upload():
@@ -3636,13 +3767,11 @@ def api_analytics_model_upload():
         os.close(fd)
         tmp_path = Path(tmp_name)
         tmp_path.write_bytes(data)
-        from ultralytics import YOLO
-
-        model = YOLO(str(tmp_path))
-        names = getattr(model, "names", None) or {}
-        if not names:
-            return jsonify({"ok": False, "error": "модель не содержит классов — вероятно, файл повреждён"}), 400
-        task = str(getattr(model, "task", "") or "detect")
+        probe = _probe_model_isolated(tmp_path)
+        if not probe.get("ok"):
+            return jsonify({"ok": False, "error": probe.get("error") or "модель не прошла проверку"}), 400
+        names = {i: "" for i in range(int(probe.get("classes") or 0))}
+        task = str(probe.get("task") or "detect")
     except Exception as exc:
         return jsonify({"ok": False, "error": "модель не прошла проверку: %s" % str(exc)[:200]}), 400
 
