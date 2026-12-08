@@ -126,6 +126,8 @@
     <nav class="vhs-nav-links">
         <a href="{{ url_for('index') }}"
            class="vhs-nav-link{% if ep == 'index' %} active{% endif %}">Просмотр</a>
+        {% set _streamer = streamer_link() %}{% if _streamer %}<a href="{{ _streamer }}" target="_blank" rel="noopener" class="vhs-nav-link">Стример</a>{% endif %}
+        {% set _security = security_link() %}{% if _security %}<a href="{{ _security }}" target="_blank" rel="noopener" class="vhs-nav-link">Охрана</a>{% endif %}
         <a href="{{ url_for('events_page') }}"
            class="vhs-nav-link{% if ep == 'events_page' %} active{% endif %}">События</a>
     <a href="{{ url_for('analytics_page') }}"

@@ -320,6 +320,46 @@ app = Flask(
 )
 app.secret_key = _load_secret_key()
 
+app.jinja_env.globals["streamer_link"] = lambda: _streamer_link()
+app.jinja_env.globals["security_link"] = lambda: _security_link()
+
+
+_EXT_LINKS = {"ts": {}, "ok": {}}
+
+
+def _external_online(base: str) -> bool:
+    """Доступность внешнего сервиса (кэш 15 секунд)."""
+    import time as _time
+
+    now = _time.time()
+    cached = _EXT_LINKS["ts"].get(base)
+    if cached is not None and now - cached < 15:
+        return bool(_EXT_LINKS["ok"].get(base))
+    ok = False
+    try:
+        response = requests.get(base + "/api/integration/info", timeout=2)
+        ok = response.status_code < 500
+    except Exception:
+        ok = False
+    _EXT_LINKS["ts"][base] = now
+    _EXT_LINKS["ok"][base] = ok
+    return ok
+
+
+def _streamer_link() -> str:
+    cfg = load_config()
+    analytics = cfg.get("analytics") if isinstance(cfg.get("analytics"), dict) else {}
+    base = str(analytics.get("streamer_url") or "").rstrip("/")
+    return base if base and _external_online(base) else ""
+
+
+def _security_link() -> str:
+    cfg = load_config()
+    section = cfg.get("security") if isinstance(cfg.get("security"), dict) else {}
+    base = str(section.get("url") or "").rstrip("/")
+    return base if base and _external_online(base) else ""
+
+
 
 # ======================================================================
 # Heartbeat в Streamer: пока Viewer жив, motion-детектор на Streamer спит
