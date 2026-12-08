@@ -22,6 +22,84 @@ CATEGORY_COLORS = {
 }
 
 
+
+LABELS_RU = {
+    "person": "Человек",
+    "people": "Люди",
+    "vehicle": "Автомобиль",
+    "car": "Автомобиль",
+    "truck": "Грузовик",
+    "bus": "Автобус",
+    "motorcycle": "Мотоцикл",
+    "bicycle": "Велосипед",
+    "plate": "Номер",
+    "animal": "Животное",
+    "dog": "Собака",
+    "cat": "Кошка",
+    "bag": "Сумка",
+    "backpack": "Рюкзак",
+    "object": "Объект",
+}
+
+
+def _label_ru(label: str, category: str = "") -> str:
+    key = str(label or "").strip().lower()
+    if key in LABELS_RU:
+        return LABELS_RU[key]
+    if category and str(category).lower() in LABELS_RU:
+        return LABELS_RU[str(category).lower()]
+    return str(label or "Объект")
+
+
+def _font_path():
+    candidates = [
+        "C:/Windows/Fonts/arialbd.ttf",
+        "C:/Windows/Fonts/arial.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ]
+    for path in candidates:
+        if Path(path).exists():
+            return path
+    return ""
+
+
+def _draw_detection(image, bbox, text, color):
+    """Рамка + подпись на русском (Pillow), с откатом на cv2."""
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+
+        rgb = Image.fromarray(image[:, :, ::-1])
+        draw = ImageDraw.Draw(rgb)
+        x, y, w, h = [int(v) for v in bbox]
+        draw.rounded_rectangle([x, y, x + w, y + h], radius=8, outline=tuple(color), width=3)
+        size = max(14, min(24, int(rgb.height * 0.028)))
+        font_path = _font_path()
+        font = ImageFont.truetype(font_path, size) if font_path else ImageFont.load_default()
+        pad = 6
+        try:
+            left, top, right, bottom = draw.textbbox((0, 0), text, font=font)
+            tw, th = right - left, bottom - top
+        except Exception:
+            tw, th = len(text) * size // 2, size
+        chip_x = x
+        chip_y = max(0, y - th - pad * 2 - 2)
+        draw.rounded_rectangle(
+            [chip_x, chip_y, chip_x + tw + pad * 2, chip_y + th + pad * 2],
+            radius=6,
+            fill=tuple(color),
+        )
+        draw.text((chip_x + pad, chip_y + pad - top), text, font=font, fill=(6, 14, 18))
+        return rgb[:, :, ::-1].copy()
+    except Exception:
+        import cv2
+
+        x, y, w, h = [int(v) for v in bbox]
+        cv2.rectangle(image, (x, y), (x + w, y + h), color, 3)
+        cv2.putText(image, text, (x, max(24, y - 10)), cv2.FONT_HERSHEY_SIMPLEX, 0.9, color, 2)
+        return image
+
+
 class EventWriter:
     def __init__(self, log_dir: Path):
         self.log_dir = Path(log_dir)
@@ -58,18 +136,11 @@ class EventWriter:
                 annotated = frame.copy()
                 bbox = detection.get("bbox")
                 if bbox:
-                    x, y, w, h = map(int, bbox)
                     color = CATEGORY_COLORS.get(category, (200, 200, 200))
-                    cv2.rectangle(annotated, (x, y), (x + w, y + h), color, 3)
-                    cv2.putText(
-                        annotated,
-                        label,
-                        (x, max(24, y - 10)),
-                        cv2.FONT_HERSHEY_SIMPLEX,
-                        1.0,
-                        color,
-                        2,
-                    )
+                    text = _label_ru(label, category)
+                    if conf:
+                        text = "%s %d%%" % (text, int(round(conf * 100)))
+                    annotated = _draw_detection(annotated, bbox, text, color)
                 safe = "".join(c for c in label if c.isalnum()) or "x"
                 fname = f"{int(ts * 1000)}_{camera_id}_{safe}.jpg"
                 fpath = self.snapshot_dir / fname
@@ -85,13 +156,15 @@ class EventWriter:
         event = {
             "ts": ts,
             "iso": iso,
-            "camera_id": camera_id,
+            "camera_id": mapping.get("camera_ref") or camera_id,
+            "stream_id": camera_id,
             "camera_ref": mapping.get("camera_ref") or camera_id,
             "zone_id": mapping.get("zone_id"),
             "zone_name": mapping.get("zone_name"),
             "camera_name": camera_name,
             "category": category,
             "label": label,
+            "label_ru": _label_ru(label, category),
             "plate": plate,
             "confidence": round(conf, 3),
             "snapshot": snapshot_rel,
