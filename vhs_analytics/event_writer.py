@@ -64,15 +64,106 @@ def _font_path():
     return ""
 
 
-def _draw_detection(image, bbox, text, color):
-    """Рамка + подпись на русском (Pillow), с откатом на cv2."""
+
+def _snapshot_options():
+    """Настройки отрисовки снапшотов из viewer_config.yaml."""
+    try:
+        import yaml
+
+        cfg_path = Path(__file__).resolve().parent.parent / "viewer_config.yaml"
+        cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8-sig")) or {}
+        analytics = cfg.get("analytics") or {}
+        return {
+            "style": str(analytics.get("snapshot_style") or "hybrid").lower(),
+            "seg_threshold": float(analytics.get("snapshot_seg_threshold") or 0.6),
+            "seg_model": str(analytics.get("snapshot_seg_model") or "yolov8n-seg.pt"),
+        }
+    except Exception:
+        return {"style": "hybrid", "seg_threshold": 0.6, "seg_model": "yolov8n-seg.pt"}
+
+
+_SEG_CACHE = {"model": None, "failed": False}
+
+
+def _seg_model(name):
+    if _SEG_CACHE["failed"]:
+        return None
+    if _SEG_CACHE["model"] is None:
+        try:
+            from ultralytics import YOLO
+
+            _SEG_CACHE["model"] = YOLO(name)
+        except Exception:
+            _SEG_CACHE["failed"] = True
+            return None
+    return _SEG_CACHE["model"]
+
+
+def _mask_polygon(frame, bbox, model_name):
+    """Полигон силуэта объекта через YOLO-seg; None, если не удалось."""
+    model = _seg_model(model_name)
+    if model is None:
+        return None
+    try:
+        result = model.predict(frame, imgsz=512, conf=0.35, verbose=False)[0]
+        if result.masks is None:
+            return None
+        boxes = result.boxes
+        best_index, best_iou = None, 0.0
+        bx, by, bw, bh = [float(v) for v in bbox]
+        for index, box in enumerate(boxes or []):
+            x1, y1, x2, y2 = [float(v) for v in box.xyxy[0].tolist()]
+            ix1, iy1 = max(bx, x1), max(by, y1)
+            ix2, iy2 = min(bx + bw, x2), min(by + bh, y2)
+            inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)
+            union = bw * bh + (x2 - x1) * (y2 - y1) - inter
+            iou = inter / union if union > 0 else 0.0
+            if iou > best_iou:
+                best_iou, best_index = iou, index
+        if best_index is None or best_iou < 0.2:
+            return None
+        polygons = result.masks.xy[best_index]
+        if polygons is None or len(polygons) < 3:
+            return None
+        return [[int(x), int(y)] for x, y in polygons]
+    except Exception:
+        return None
+
+
+def _draw_corners(draw, bbox, color):
+    x, y, w, h = [int(v) for v in bbox]
+    length = max(18, min(w, h) // 4)
+    width = 3
+    for (x1, y1, x2, y2) in (
+        (x, y, x + length, y),
+        (x, y, x, y + length),
+        (x + w - length, y, x + w, y),
+        (x + w, y, x + w, y + length),
+        (x, y + h - length, x, y + h),
+        (x, y + h, x + length, y + h),
+        (x + w - length, y + h, x + w, y + h),
+        (x + w, y + h - length, x + w, y + h),
+    ):
+        draw.line([x1, y1, x2, y2], fill=tuple(color), width=width)
+
+
+def _draw_detection(image, bbox, text, color, mask=None):
+    """Уголки/силуэт + подпись на русском (Pillow), с откатом на cv2."""
     try:
         from PIL import Image, ImageDraw, ImageFont
 
         rgb = Image.fromarray(image[:, :, ::-1])
+        overlay = Image.new("RGBA", rgb.size, (0, 0, 0, 0))
+        odraw = ImageDraw.Draw(overlay)
+        if mask and len(mask) >= 3:
+            points = [tuple(point) for point in mask]
+            odraw.polygon(points, fill=tuple(color) + (70,))
+            odraw.line(points + [points[0]], fill=tuple(color) + (255,), width=3)
+        rgb = Image.alpha_composite(rgb.convert("RGBA"), overlay).convert("RGB")
         draw = ImageDraw.Draw(rgb)
+        if not (mask and len(mask) >= 3):
+            _draw_corners(draw, bbox, color)
         x, y, w, h = [int(v) for v in bbox]
-        draw.rounded_rectangle([x, y, x + w, y + h], radius=8, outline=tuple(color), width=3)
         size = max(14, min(24, int(rgb.height * 0.028)))
         font_path = _font_path()
         font = ImageFont.truetype(font_path, size) if font_path else ImageFont.load_default()
@@ -82,8 +173,10 @@ def _draw_detection(image, bbox, text, color):
             tw, th = right - left, bottom - top
         except Exception:
             tw, th = len(text) * size // 2, size
-        chip_x = x
-        chip_y = max(0, y - th - pad * 2 - 2)
+        chip_w = tw + pad * 2
+        chip_h = th + pad * 2
+        chip_x = max(0, min(x, rgb.width - chip_w))
+        chip_y = max(0, min(y - chip_h - 2, rgb.height - chip_h))
         draw.rounded_rectangle(
             [chip_x, chip_y, chip_x + tw + pad * 2, chip_y + th + pad * 2],
             radius=6,
@@ -140,7 +233,11 @@ class EventWriter:
                     text = _label_ru(label, category)
                     if conf:
                         text = "%s %d%%" % (text, int(round(conf * 100)))
-                    annotated = _draw_detection(annotated, bbox, text, color)
+                    options = _snapshot_options()
+                    mask = None
+                    if options["style"] == "hybrid" and conf >= options["seg_threshold"]:
+                        mask = _mask_polygon(annotated, bbox, options["seg_model"])
+                    annotated = _draw_detection(annotated, bbox, text, color, mask=mask)
                 safe = "".join(c for c in label if c.isalnum()) or "x"
                 fname = f"{int(ts * 1000)}_{camera_id}_{safe}.jpg"
                 fpath = self.snapshot_dir / fname
