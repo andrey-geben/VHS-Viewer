@@ -3230,6 +3230,9 @@ def api_analytics_options():
             "analyze_every_n": analytics.get("analyze_every_n", 1),
             "object_imgsz": analytics.get("object_imgsz", 640),
             "objects_per_camera": bool(analytics.get("objects_per_camera", True)),
+            "snapshot_style": analytics.get("snapshot_style") or "hybrid",
+            "snapshot_seg_threshold": analytics.get("snapshot_seg_threshold", 0.6),
+            "snapshot_seg_model": analytics.get("snapshot_seg_model") or "yolov8n-seg.pt",
         })
     data = request.get_json(silent=True) or {}
     try:
@@ -3240,6 +3243,10 @@ def api_analytics_options():
         analytics["analyze_every_n"] = max(1, min(10, int(data.get("analyze_every_n", 1))))
         analytics["object_imgsz"] = max(160, min(1280, int(data.get("object_imgsz", 640))))
         analytics["objects_per_camera"] = bool(data.get("objects_per_camera", True))
+        style = str(data.get("snapshot_style") or "hybrid").lower()
+        analytics["snapshot_style"] = style if style in ("hybrid", "box") else "hybrid"
+        analytics["snapshot_seg_threshold"] = max(0.3, min(0.95, float(data.get("snapshot_seg_threshold", 0.6))))
+        analytics["snapshot_seg_model"] = str(data.get("snapshot_seg_model") or "yolov8n-seg.pt").strip()[:120]
     except (TypeError, ValueError):
         return jsonify({"ok": False, "error": "некорректные значения"}), 400
     cfg["analytics"] = analytics

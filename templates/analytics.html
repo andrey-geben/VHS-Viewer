@@ -495,6 +495,17 @@
       <input id="depth-imgsz" type="number" min="160" max="1280" step="160" style="width:100%">
       <span class="muted" style="font-size:10px;line-height:1.4">320 — быстро, хуже на дистанции; 416 — баланс; 640 — точнее, заметно тяжелее.</span>
     </label>
+    <label title="Как рисовать объект на снапшоте события">Визуализация снапшота
+      <select id="depth-snapshot-style" class="vhs-select" style="width:100%">
+        <option value="hybrid">Гибрид: уголки + силуэт</option>
+        <option value="box">Только уголки</option>
+      </select>
+      <span class="muted" style="font-size:10px;line-height:1.4">Силуэт строится по сегментации только для уверенных событий — на живое видео не влияет.</span>
+    </label>
+    <label title="С какой уверенности включать силуэт">Порог силуэта
+      <input id="depth-snapshot-threshold" type="number" min="0.3" max="0.95" step="0.05" style="width:100%">
+      <span class="muted" style="font-size:10px;line-height:1.4">Например, 0.6 — ниже порога рисуются только уголки.</span>
+    </label>
     <label style="display:flex;align-items:flex-start;gap:8px" title="Раздельные настройки классов для каждой камеры">
       <input id="depth-per-camera" type="checkbox" style="margin-top:3px">
       <span>Объекты по камерам
@@ -630,6 +641,8 @@
     $('depth-every').value = d.analyze_every_n;
     $('depth-imgsz').value = d.object_imgsz;
     $('depth-per-camera').checked = !!d.objects_per_camera;
+    $('depth-snapshot-style').value = d.snapshot_style || 'hybrid';
+    $('depth-snapshot-threshold').value = d.snapshot_seg_threshold != null ? d.snapshot_seg_threshold : 0.6;
   }
   document.querySelectorAll('.depth-preset').forEach((button) => {
     button.addEventListener('click', () => {
@@ -649,7 +662,9 @@
       body: JSON.stringify({object_model:($('depth-model-select').value === '__custom__' ? $('depth-model-custom').value : $('depth-model-select').value), object_conf:Number($('depth-object-conf').value),
         plate_conf:Number($('depth-plate-conf').value), conf_threshold:Number($('depth-conf').value),
         analyze_every_n:Number($('depth-every').value), object_imgsz:Number($('depth-imgsz').value),
-        objects_per_camera:$('depth-per-camera').checked})});
+        objects_per_camera:$('depth-per-camera').checked,
+        snapshot_style:$('depth-snapshot-style').value,
+        snapshot_seg_threshold:Number($('depth-snapshot-threshold').value || 0.6)})});
     $('depth-status').textContent = r.ok ? 'сохранено — перезапустите Viewer, чтобы применить' : 'ошибка сохранения';
   });
   load();
