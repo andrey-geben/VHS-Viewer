@@ -323,3 +323,69 @@ body.mosaic-body .mosaic-grid[data-count="2"] {
   height: calc(100vh - 255px) !important;
   grid-auto-rows: 1fr !important;
 }
+
+
+/* Streamer: страница «Оператор» имеет собственные inline-стили — перекрываем */
+.streamer-mosaic .cam-grid {
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)) !important;
+  gap: 12px !important;
+}
+
+.streamer-mosaic .cam-grid:has(> .cam-card:only-child) {
+  grid-template-columns: 1fr !important;
+}
+
+.streamer-mosaic .cam-card {
+  border-radius: 12px !important;
+  border: 1px solid var(--vhs-tile-border) !important;
+  background: var(--vhs-tile-bg) !important;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .28) !important;
+  overflow: hidden !important;
+}
+
+.streamer-mosaic .cam-preview {
+  aspect-ratio: auto !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 220px;
+  object-fit: cover;
+}
+
+.streamer-mosaic .cam-overlay {
+  position: absolute !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  padding: 26px 12px 10px !important;
+  background: linear-gradient(to top, rgba(2, 8, 12, .82), rgba(2, 8, 12, 0)) !important;
+  pointer-events: none;
+}
+
+.streamer-mosaic .cam-name {
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  color: #eaf6fa !important;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .6);
+}
+
+.streamer-mosaic .cam-loc {
+  font-size: 10.5px !important;
+  color: #9fb8c4 !important;
+}
+
+
+/* одинаковая высота мозаики Streamer на /cameras и /operator */
+.streamer-mosaic .cam-grid {
+  height: calc(100vh - 275px);
+  min-height: 320px;
+  grid-auto-rows: 1fr;
+}
+
+.streamer-mosaic .cam-card {
+  min-height: 0 !important;
+  height: 100%;
+}
