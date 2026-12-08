@@ -498,9 +498,10 @@
     <label title="Как рисовать объект на снапшоте события">Визуализация снапшота
       <select id="depth-snapshot-style" class="vhs-select" style="width:100%">
         <option value="hybrid">Гибрид: уголки + силуэт</option>
+        <option value="all">Все объекты в кадре</option>
         <option value="box">Только уголки</option>
       </select>
-      <span class="muted" style="font-size:10px;line-height:1.4">Силуэт строится по сегментации только для уверенных событий — на живое видео не влияет.</span>
+      <span class="muted" style="font-size:10px;line-height:1.4">Силуэт строится по сегментации только для уверенных событий; «все объекты» обводит всех в кадре — на живое видео не влияет.</span>
     </label>
     <label title="С какой уверенности включать силуэт">Порог силуэта
       <input id="depth-snapshot-threshold" type="number" min="0.3" max="0.95" step="0.05" style="width:100%">

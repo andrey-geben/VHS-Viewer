@@ -130,6 +130,32 @@ def _mask_polygon(frame, bbox, model_name):
         return None
 
 
+
+def _all_objects(frame, model_name):
+    """Все найденные объекты кадра: полигоны масок (для режима all)."""
+    model = _seg_model(model_name)
+    if model is None:
+        return []
+    try:
+        result = model.predict(frame, imgsz=640, conf=0.35, verbose=False)[0]
+        objects = []
+        if result.masks is None:
+            return objects
+        for index, box in enumerate(result.boxes or []):
+            polygon = result.masks.xy[index]
+            if polygon is None or len(polygon) < 3:
+                continue
+            objects.append({
+                "polygon": [[int(px), int(py)] for px, py in polygon],
+                "confidence": float(box.conf[0]) if box.conf is not None else 0.0,
+                "class": int(box.cls[0]) if box.cls is not None else -1,
+                "bbox": [int(v) for v in box.xyxy[0].tolist()],
+            })
+        return objects
+    except Exception:
+        return []
+
+
 def _draw_corners(draw, bbox, color):
     x, y, w, h = [int(v) for v in bbox]
     length = max(18, min(w, h) // 4)
@@ -148,7 +174,7 @@ def _draw_corners(draw, bbox, color):
         draw.rectangle(rect, fill=tuple(color))
 
 
-def _draw_detection(image, bbox, text, color, mask=None):
+def _draw_detection(image, bbox, text, color, mask=None, others=None):
     """Уголки/силуэт (cv2) + подпись на русском (Pillow)."""
     import cv2
     import numpy as np
@@ -156,6 +182,10 @@ def _draw_detection(image, bbox, text, color, mask=None):
     out = image.copy()
     x, y, w, h = [int(v) for v in bbox]
     color_bgr = tuple(int(v) for v in color)
+    for polygon in (others or []):
+        if polygon and len(polygon) >= 3:
+            points = np.array([[int(px), int(py)] for px, py in polygon], dtype=np.int32)
+            cv2.polylines(out, [points], True, (150, 170, 180), 2, cv2.LINE_AA)
     if mask and len(mask) >= 3:
         points = np.array([[int(px), int(py)] for px, py in mask], dtype=np.int32)
         fill = out.copy()
@@ -247,9 +277,29 @@ class EventWriter:
                         text = "%s %d%%" % (text, int(round(conf * 100)))
                     options = _snapshot_options()
                     mask = None
-                    if options["style"] == "hybrid" and conf >= options["seg_threshold"]:
+                    others = []
+                    style = options["style"]
+                    if style == "all":
+                        objects = _all_objects(annotated, options["seg_model"])
+                        best, best_iou = None, 0.0
+                        bx, by, bw, bh = [float(v) for v in bbox]
+                        for item in objects:
+                            x1, y1, x2, y2 = item["bbox"]
+                            ix1, iy1 = max(bx, x1), max(by, y1)
+                            ix2, iy2 = min(bx + bw, x2), min(by + bh, y2)
+                            inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)
+                            union = bw * bh + (x2 - x1) * (y2 - y1) - inter
+                            iou = inter / union if union > 0 else 0.0
+                            if iou > best_iou:
+                                best, best_iou = item, iou
+                        if best is not None and best_iou >= 0.2:
+                            mask = best["polygon"]
+                        others = [item["polygon"] for item in objects if item is not best]
+                        if not objects:
+                            style = "box"
+                    elif style == "hybrid" and conf >= options["seg_threshold"]:
                         mask = _mask_polygon(annotated, bbox, options["seg_model"])
-                    annotated = _draw_detection(annotated, bbox, text, color, mask=mask)
+                    annotated = _draw_detection(annotated, bbox, text, color, mask=mask, others=others)
                 safe = "".join(c for c in label if c.isalnum()) or "x"
                 fname = f"{int(ts * 1000)}_{camera_id}_{safe}.jpg"
                 fpath = self.snapshot_dir / fname
