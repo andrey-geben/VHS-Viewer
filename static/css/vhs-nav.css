@@ -1,0 +1,289 @@
+/* VHS unified navigation — общий вид для Streamer / Viewer / Security */
+:root {
+  --vhs-bg: #0b141b;
+  --vhs-panel: #0f1d26;
+  --vhs-line: #22323f;
+  --vhs-text: #dceff5;
+  --vhs-muted: #8fa8ba;
+  --vhs-accent: #49c6d4;
+  --vhs-accent-soft: rgba(73, 198, 212, .14);
+  --vhs-danger: #ff7f7f;
+}
+
+[data-theme="light"] {
+  --vhs-bg: #eef3f7;
+  --vhs-panel: #ffffff;
+  --vhs-line: #cfdde7;
+  --vhs-text: #12242f;
+  --vhs-muted: #5b7282;
+  --vhs-accent: #1a8fa3;
+  --vhs-accent-soft: rgba(26, 143, 163, .12);
+}
+
+header.vhs-topbar {
+  position: relative;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 58px;
+  padding: 0 20px !important;
+  background: var(--vhs-panel) !important;
+  border-bottom: 1px solid var(--vhs-line) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+header.vhs-topbar .vhs-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none !important;
+  color: var(--vhs-text) !important;
+  white-space: nowrap;
+}
+
+header.vhs-topbar .vhs-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: linear-gradient(145deg, #1d6f8b, #49c6d4);
+  color: #04121a;
+  font-weight: 800;
+  font-size: 12px;
+  letter-spacing: .04em;
+}
+
+header.vhs-topbar .vhs-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+header.vhs-topbar .vhs-brand-text b {
+  font-size: 15px;
+  letter-spacing: .01em;
+}
+
+header.vhs-topbar .vhs-brand-text small {
+  color: var(--vhs-muted);
+  font-size: 10px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+header.vhs-topbar .vhs-menu {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+}
+
+header.vhs-topbar .vhs-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--vhs-muted) !important;
+  text-decoration: none !important;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: normal;
+  cursor: pointer;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+header.vhs-topbar .vhs-link:hover,
+header.vhs-topbar .vhs-link:focus-visible {
+  background: var(--vhs-accent-soft);
+  color: var(--vhs-text) !important;
+  outline: none;
+}
+
+header.vhs-topbar .vhs-link.active,
+header.vhs-topbar .vhs-link[aria-current="page"] {
+  background: var(--vhs-accent-soft);
+  color: var(--vhs-accent) !important;
+  box-shadow: inset 0 0 0 1px rgba(73, 198, 212, .35);
+}
+
+header.vhs-topbar .vhs-caret {
+  font-size: 9px;
+  opacity: .8;
+  transform: translateY(1px);
+}
+
+header.vhs-topbar .vhs-dropdown {
+  position: relative;
+}
+
+header.vhs-topbar .vhs-submenu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  min-width: 230px;
+  padding: 7px;
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--vhs-panel);
+  border: 1px solid var(--vhs-line);
+  border-radius: 11px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .35);
+}
+
+header.vhs-topbar .vhs-dropdown.open .vhs-submenu {
+  display: flex;
+}
+
+header.vhs-topbar .vhs-submenu a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  color: var(--vhs-text) !important;
+  text-decoration: none !important;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+header.vhs-topbar .vhs-submenu a:hover {
+  background: var(--vhs-accent-soft);
+}
+
+header.vhs-topbar .vhs-submenu a small {
+  color: var(--vhs-muted);
+  font-size: 10px;
+}
+
+header.vhs-topbar .vhs-submenu .vhs-sep {
+  height: 1px;
+  margin: 5px 4px;
+  background: var(--vhs-line);
+}
+
+header.vhs-topbar .vhs-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+header.vhs-topbar .vhs-user {
+  color: var(--vhs-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+header.vhs-topbar .vhs-user b {
+  color: var(--vhs-text);
+}
+
+header.vhs-topbar .vhs-menu .vhs-btn-out,
+header.vhs-topbar .vhs-right .vhs-btn-out {
+  padding: 7px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--vhs-line);
+  color: var(--vhs-text) !important;
+  text-decoration: none !important;
+  font-size: 12px;
+  font-weight: 600;
+  background: transparent;
+  cursor: pointer;
+}
+
+header.vhs-topbar .vhs-btn-out:hover {
+  border-color: var(--vhs-accent);
+  color: var(--vhs-accent) !important;
+}
+
+header.vhs-topbar .vhs-burger {
+  display: none;
+  margin-left: auto;
+  width: 38px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--vhs-line);
+  background: transparent;
+  color: var(--vhs-text);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+header.vhs-topbar .vhs-disabled {
+  padding: 7px 11px;
+  color: #5b6673 !important;
+  font-size: 12.5px;
+  cursor: not-allowed;
+  white-space: nowrap;
+}
+
+/* внешние сервисы — чуть заметнее */
+header.vhs-topbar .vhs-link.vhs-external::after {
+  content: "↗";
+  font-size: 10px;
+  opacity: .65;
+}
+
+@media (max-width: 1100px) {
+  header.vhs-topbar {
+    flex-wrap: wrap;
+    padding: 8px 14px !important;
+    gap: 10px;
+  }
+
+  header.vhs-topbar .vhs-burger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  header.vhs-topbar .vhs-menu {
+    display: none;
+    order: 4;
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 6px 0 10px;
+    border-top: 1px solid var(--vhs-line);
+  }
+
+  header.vhs-topbar.open .vhs-menu {
+    display: flex;
+  }
+
+  header.vhs-topbar .vhs-dropdown {
+    width: 100%;
+  }
+
+  header.vhs-topbar .vhs-submenu {
+    position: static;
+    display: flex;
+    min-width: 0;
+    margin: 4px 0 4px 10px;
+    padding: 4px;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+
+  header.vhs-topbar .vhs-dropdown:not(.open) .vhs-submenu {
+    display: none;
+  }
+
+  header.vhs-topbar .vhs-right {
+    order: 3;
+    margin-left: auto;
+  }
+}

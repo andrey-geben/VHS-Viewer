@@ -9,6 +9,8 @@
 {% set ep = request.endpoint or '' %}
 
 <link rel="stylesheet" href="/static/css/theme.css?v=4">
+<link rel="stylesheet" href="/static/css/vhs-nav.css?v=1">
+<script src="/static/js/vhs-nav.js?v=1" defer></script>
 <style>
     /* Изолированные стили шапки. Префикс vhs-nav- — не конфликтует
        с существующими стилями шаблонов. */
@@ -116,60 +118,44 @@
 </style>
 <link rel="stylesheet" href="/static/css/mosaic.css?v=2">
 
-<header class="vhs-nav-header">
-    {# Логотип = ссылка на главную. id="app-title" нужен для JS из index.html #}
-    <a href="{{ url_for('index') }}" class="vhs-nav-brand" id="app-title">
-        VHS-Viewer
-        <span class="vhs-nav-version">v{{ version }}</span>
+<header class="vhs-topbar">
+    <a class="vhs-brand" href="{{ url_for('index') }}" id="app-title">
+        <span class="vhs-logo">VHS</span>
+        <span class="vhs-brand-text"><b>VHS-Viewer</b><small>аналитика · архив</small></span>
     </a>
-
-    <nav class="vhs-nav-links">
-        <a href="{{ url_for('index') }}"
-           class="vhs-nav-link{% if ep == 'index' %} active{% endif %}">Просмотр</a>
-        {% set _streamer = streamer_link() %}{% if _streamer %}<a href="{{ _streamer }}" target="_blank" rel="noopener" class="vhs-nav-link">Стример</a>{% endif %}
-        {% set _security = security_link() %}{% if _security %}<a href="{{ _security }}" target="_blank" rel="noopener" class="vhs-nav-link">Охрана</a>{% endif %}
-        <a href="{{ url_for('events_page') }}"
-           class="vhs-nav-link{% if ep == 'events_page' %} active{% endif %}">События</a>
-    <a href="{{ url_for('analytics_page') }}"
-           class="vhs-nav-link{% if ep == 'analytics_page' %} active{% endif %}">Аналитика</a>
-        <a href="{{ url_for('integration_page') }}"
-           class="vhs-nav-link{% if ep == 'integration_page' %} active{% endif %}">Интеграция</a>
-        <a href="{{ url_for('archive_page') }}"
-           class="vhs-nav-link{% if ep == 'archive_page' %} active{% endif %}">Архив</a>
+    <button class="vhs-burger" id="vhs-burger" type="button" aria-label="Меню" aria-expanded="false">☰</button>
+    <nav class="vhs-menu" id="vhs-menu">
+        <a class="vhs-link{% if ep == 'index' %} active{% endif %}" href="{{ url_for('index') }}">Просмотр</a>
+        <a class="vhs-link{% if ep == 'events_page' %} active{% endif %}" href="{{ url_for('events_page') }}">События</a>
+        <a class="vhs-link{% if ep == 'analytics_page' %} active{% endif %}" href="{{ url_for('analytics_page') }}">Аналитика</a>
+        <a class="vhs-link{% if ep == 'integration_page' %} active{% endif %}" href="{{ url_for('integration_page') }}">Интеграция</a>
+        <a class="vhs-link{% if ep == 'archive_page' %} active{% endif %}" href="{{ url_for('archive_page') }}">Архив</a>
+        {% set _streamer = streamer_link() %}{% if _streamer %}<a class="vhs-link vhs-external" href="{{ _streamer }}" target="_blank" rel="noopener">Стример</a>{% endif %}
+        {% set _security = security_link() %}{% if _security %}<a class="vhs-link vhs-external" href="{{ _security }}" target="_blank" rel="noopener">Охрана</a>{% endif %}
         {% if user and user.role == 'admin' %}
-        <a href="{{ url_for('hardware_page') }}"
-           class="vhs-nav-link{% if ep == 'hardware_page' %} active{% endif %}">Железо</a>
-        <a href="{{ url_for('monitoring_page') }}"
-           class="vhs-nav-link{% if ep == 'monitoring_page' %} active{% endif %}">Мониторинг</a>
+        <div class="vhs-dropdown">
+            <button class="vhs-link vhs-drop-btn" type="button">Система <span class="vhs-caret">▾</span></button>
+            <div class="vhs-submenu">
+                <a href="{{ url_for('hardware_page') }}">Железо <small>GPU · CPU</small></a>
+                <a href="{{ url_for('monitoring_page') }}">Мониторинг <small>метрики · аудит</small></a>
+                <div class="vhs-sep"></div>
+                <a href="{{ url_for('integrations.system_page') }}">Модули VHS</a>
+                <a href="{{ url_for('about_page') }}">О программе</a>
+            </div>
+        </div>
         {% endif %}
-        <a href="{{ url_for('integrations.system_page') }}"
-           class="vhs-nav-link{% if ep == 'integrations.system_page' %} active{% endif %}">Система</a>
-        <a href="{{ url_for('about_page') }}"
-           class="vhs-nav-link{% if ep == 'about_page' %} active{% endif %}">О программе</a>
     </nav>
-
-    <div class="vhs-nav-right">
-        {# Часы — только на главной (там их обновляет JS) #}
+    <div class="vhs-right">
         {% if ep == 'index' %}
-        <span class="vhs-nav-clock" id="clock"></span>
-        <button class="vhs-nav-btn secondary" onclick="toggleFullscreen()"
-                title="Полный экран">⛶</button>
+        <span class="vhs-user" id="clock"></span>
+        <button class="vhs-btn-out" onclick="toggleFullscreen()" title="Полный экран">⛶</button>
         {% endif %}
-
-        {% if user %}
-        <span class="vhs-nav-user">
-            <b>{{ user.username }}</b>
-            {% if user.role == 'viewer' %}<span class="vhs-nav-role">(просмотр)</span>{% endif %}
-        </span>
-        {% endif %}
-
-        {# Кнопка «Настройки» — только на главной и только admin #}
+        {% if user %}<span class="vhs-user"><b>{{ user.username }}</b>{% if user.role == 'viewer' %} · просмотр{% endif %}</span>{% endif %}
         {% if ep == 'index' and user and user.role == 'admin' %}
-        <button class="vhs-nav-btn" onclick="openSettings()">⚙ Настройки</button>
+        <button class="vhs-btn-out" onclick="openSettings()">⚙ Настройки</button>
         {% endif %}
-
-        <button id="theme-toggle" class="vhs-nav-btn secondary" type="button" title="Переключить тему">🌙</button>
-        <a href="{{ url_for('logout') }}" class="vhs-nav-btn secondary">Выход</a>
+        <button id="theme-toggle" class="vhs-btn-out" type="button" title="Тема">🌙</button>
+        <a href="{{ url_for('logout') }}" class="vhs-btn-out">Выход</a>
     </div>
 </header>
 {% if ep in ('events_page', 'analytics_page', 'relay_page', 'messaging_page') %}
