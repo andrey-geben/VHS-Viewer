@@ -426,22 +426,101 @@
 })();
 </script>
 
-<section class="depth-panel" id="depth-panel" style="margin:18px;padding:14px;border:1px solid #2a3b4a;border-radius:10px;background:#0e1a22">
-  <h2 style="margin:0 0 10px;font-size:16px">Глубина анализа и распознавание</h2>
-  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px">
-    <label>Модель<input id="depth-model" style="width:100%"></label>
-    <label>Порог объектов<input id="depth-object-conf" type="number" min="0.05" max="0.95" step="0.05" style="width:100%"></label>
-    <label>Порог номеров<input id="depth-plate-conf" type="number" min="0.05" max="0.95" step="0.05" style="width:100%"></label>
-    <label>Порог сработки<input id="depth-conf" type="number" min="0.05" max="0.95" step="0.05" style="width:100%"></label>
-    <label>Каждый N-й кадр<input id="depth-every" type="number" min="1" max="10" style="width:100%"></label>
-    <label>Разрешение<input id="depth-imgsz" type="number" min="160" max="1280" step="160" style="width:100%"></label>
-    <label style="display:flex;align-items:center;gap:8px"><input id="depth-per-camera" type="checkbox"> Объекты по камерам</label>
+<section class="depth-panel" id="depth-panel" style="margin:18px;padding:16px;border:1px solid #2a3b4a;border-radius:10px;background:#0e1a22">
+  <h2 style="margin:0 0 4px;font-size:17px">Глубина анализа и распознавание</h2>
+  <p class="muted" style="margin:0 0 14px;font-size:12px;max-width:900px;line-height:1.55">
+    Здесь настраивается <b>как именно Viewer анализирует видео</b>: какая модель распознаёт объекты,
+    насколько строго отсекать неуверенные срабатывания и сколько ресурсов тратить на каждый кадр.
+    Эти параметры не меняют камеры и потоки — только качество и скорость аналитики.
+  </p>
+
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-bottom:14px">
+    <div style="border:1px solid #223542;border-radius:8px;padding:10px;background:#0b1720">
+      <b style="font-size:12px">Что влияет на что</b>
+      <ul class="muted" style="margin:6px 0 0;padding-left:16px;font-size:11px;line-height:1.6">
+        <li><b>Точность</b> — модель, разрешение, порог уверенности.</li>
+        <li><b>Нагрузка</b> — каждый N-й кадр, разрешение, число объектов.</li>
+        <li><b>Ложные срабатывания</b> — выше порог = меньше ложных, но можно пропустить событие.</li>
+      </ul>
+    </div>
+    <div style="border:1px solid #223542;border-radius:8px;padding:10px;background:#0b1720">
+      <b style="font-size:12px">Как пользоваться</b>
+      <ol class="muted" style="margin:6px 0 0;padding-left:16px;font-size:11px;line-height:1.6">
+        <li>Выберите профиль кнопкой ниже или задайте значения вручную.</li>
+        <li>Нажмите «Сохранить».</li>
+        <li>Перезапустите Viewer (аналитика читает настройки при старте).</li>
+        <li>Проверьте результат на странице «События».</li>
+      </ol>
+    </div>
   </div>
-  <div style="margin-top:10px"><button type="button" id="depth-save">Сохранить</button> <span id="depth-status" class="muted"></span></div>
+
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
+    <span class="muted" style="font-size:11px">Профили:</span>
+    <button type="button" class="depth-preset" data-preset="eco">Экономный (слабый CPU)</button>
+    <button type="button" class="depth-preset" data-preset="balance">Баланс</button>
+    <button type="button" class="depth-preset" data-preset="accurate">Точный (GPU/сильный CPU)</button>
+    <span class="muted" id="preset-status" style="font-size:11px"></span>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px">
+    <label title="Файл весов модели YOLO">Модель
+      <input id="depth-model" style="width:100%" placeholder="yolov8n.pt">
+      <span class="muted" style="font-size:10px;line-height:1.4">yolov8n — самая быстрая, yolov8s/m — точнее, но тяжелее. Меняйте только если модель скачана на машине Viewer.</span>
+    </label>
+    <label title="Насколько уверенно модель должна «увидеть» объект">Порог объектов
+      <input id="depth-object-conf" type="number" min="0.05" max="0.95" step="0.05" style="width:100%">
+      <span class="muted" style="font-size:10px;line-height:1.4">0.4–0.5 — баланс; ниже — больше срабатываний и ложных; выше 0.6 — только очень уверенные.</span>
+    </label>
+    <label title="Порог для распознавания номеров (ALPR)">Порог номеров
+      <input id="depth-plate-conf" type="number" min="0.05" max="0.95" step="0.05" style="width:100%">
+      <span class="muted" style="font-size:10px;line-height:1.4">Работает, если включено распознавание номеров и установлен ALPR-модуль.</span>
+    </label>
+    <label title="Общий порог, ниже которого событие не создаётся">Порог сработки
+      <input id="depth-conf" type="number" min="0.05" max="0.95" step="0.05" style="width:100%">
+      <span class="muted" style="font-size:10px;line-height:1.4">Финальный фильтр перед записью события в журнал.</span>
+    </label>
+    <label title="Как часто анализировать кадры">Каждый N-й кадр
+      <input id="depth-every" type="number" min="1" max="10" style="width:100%">
+      <span class="muted" style="font-size:10px;line-height:1.4">1 — каждый кадр (максимум точности), 2–3 — экономнее, быстрые проходы могут пропускаться.</span>
+    </label>
+    <label title="Разрешение, в котором модель видит кадр">Разрешение
+      <input id="depth-imgsz" type="number" min="160" max="1280" step="160" style="width:100%">
+      <span class="muted" style="font-size:10px;line-height:1.4">320 — быстро, хуже на дистанции; 416 — баланс; 640 — точнее, заметно тяжелее.</span>
+    </label>
+    <label style="display:flex;align-items:flex-start;gap:8px" title="Раздельные настройки классов для каждой камеры">
+      <input id="depth-per-camera" type="checkbox" style="margin-top:3px">
+      <span>Объекты по камерам
+        <span class="muted" style="display:block;font-size:10px;line-height:1.4">Вкл. — у каждой камеры свои классы (человек/машина/номер). Выкл. — общий набор для всех.</span>
+      </span>
+    </label>
+  </div>
+
+  <div style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <button type="button" id="depth-save">Сохранить</button>
+    <span id="depth-status" class="muted" style="font-size:12px"></span>
+    <span class="muted" style="font-size:11px">Изменения применятся после перезапуска Viewer.</span>
+  </div>
+
+  <details style="margin-top:12px;font-size:12px;color:#9fb4c4">
+    <summary>Подробнее: что означают параметры</summary>
+    <ul style="line-height:1.7;margin:8px 0 0;padding-left:18px">
+      <li><b>Модель</b> — нейросеть, которая находит объекты. Чем больше модель (n → s → m), тем точнее и медленнее.</li>
+      <li><b>Порог объектов</b> — минимальная уверенность, чтобы объект считался найденным. Слишком высокий → пропуски, слишком низкий → «собаки» на прохожих.</li>
+      <li><b>Порог сработки</b> — общий порог для события. Если объект найден, но уверенность ниже — событие не создаётся.</li>
+      <li><b>Каждый N-й кадр</b> — прореживание. На 25 fps анализ каждого 2-го кадра всё равно даёт 12 проверок в секунду.</li>
+      <li><b>Разрешение</b> — во сколько пикселей масштабируется кадр перед моделью. Влияет на мелкие объекты (лица, номера) и нагрузку.</li>
+      <li><b>Объекты по камерам</b> — позволяет на одной камере искать только людей, а на другой — машины и номера.</li>
+    </ul>
+  </details>
 </section>
 <script>
 (function(){
   const $ = (id) => document.getElementById(id);
+  const PRESETS = {
+    eco:      {model:'yolov8n.pt', object_conf:0.45, plate_conf:0.5, conf:0.5, every:3, imgsz:320},
+    balance:  {model:'yolov8n.pt', object_conf:0.5,  plate_conf:0.5, conf:0.5, every:2, imgsz:416},
+    accurate: {model:'yolov8n.pt', object_conf:0.55, plate_conf:0.55, conf:0.55, every:1, imgsz:640}
+  };
   async function load(){
     const r = await fetch('/api/analytics/options', {credentials:'same-origin'});
     if (!r.ok) return;
@@ -454,13 +533,26 @@
     $('depth-imgsz').value = d.object_imgsz;
     $('depth-per-camera').checked = !!d.objects_per_camera;
   }
+  document.querySelectorAll('.depth-preset').forEach((button) => {
+    button.addEventListener('click', () => {
+      const preset = PRESETS[button.dataset.preset];
+      if (!preset) return;
+      $('depth-model').value = preset.model;
+      $('depth-object-conf').value = preset.object_conf;
+      $('depth-plate-conf').value = preset.plate_conf;
+      $('depth-conf').value = preset.conf;
+      $('depth-every').value = preset.every;
+      $('depth-imgsz').value = preset.imgsz;
+      $('preset-status').textContent = 'профиль выбран — нажмите «Сохранить»';
+    });
+  });
   $('depth-save').addEventListener('click', async () => {
     const r = await fetch('/api/analytics/options', {method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin',
       body: JSON.stringify({object_model:$('depth-model').value, object_conf:Number($('depth-object-conf').value),
         plate_conf:Number($('depth-plate-conf').value), conf_threshold:Number($('depth-conf').value),
         analyze_every_n:Number($('depth-every').value), object_imgsz:Number($('depth-imgsz').value),
         objects_per_camera:$('depth-per-camera').checked})});
-    $('depth-status').textContent = r.ok ? 'сохранено' : 'ошибка';
+    $('depth-status').textContent = r.ok ? 'сохранено — перезапустите Viewer, чтобы применить' : 'ошибка сохранения';
   });
   load();
 })();
