@@ -44,6 +44,8 @@
     <h2>1. Потоки Streamer</h2>
     <p class="lead" style="margin:0 0 8px">Viewer берёт видео с дублирующих потоков Streamer (WHEP/RTSP). Потоки добавляются в настройках Viewer; здесь — проверка, что они есть.</p>
     <div class="counts" id="stream-counts"><span>загрузка…</span></div>
+    <button type="button" id="btn-streams-sync" style="padding:7px 12px">Синхронизировать потоки</button>
+    <span class="status" id="streams-sync-status"></span>
     <a class="ghost" href="/" style="display:inline-block;margin-top:6px;padding:7px 12px;border:1px solid #2a4152;border-radius:7px;text-decoration:none;color:#cfe6ef">Открыть настройки потоков</a>
     <details style="margin-top:8px"><summary>Подсказка</summary><p>Поток должен указывать на WHEP-адрес Streamer, например <code>http://127.0.0.1:8889/1_s1/</code>. Идентификатор потока (<code>1_s1</code>) совпадает с <code>camera_ref</code> в Security — по нему идёт сопоставление.</p></details>
   </section>
@@ -304,6 +306,17 @@
     }
   }
 
+  $('btn-streams-sync').addEventListener('click', async () => {
+    const el = $('streams-sync-status');
+    el.textContent = 'Синхронизация…';
+    try {
+      const r = await fetch('/api/integration/streams/sync', {method: 'POST', credentials: 'same-origin'});
+      const d = await r.json();
+      el.textContent = d.ok ? d.message : ('Ошибка: ' + d.message);
+    } catch (error) {
+      el.textContent = 'Ошибка: ' + error.message;
+    }
+  });
   $('btn-archive-save').addEventListener('click', archiveSave);
   $('btn-archive-check').addEventListener('click', archiveStatus);
   archiveLoad();

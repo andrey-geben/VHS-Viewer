@@ -3039,6 +3039,92 @@ def _open_browser():
     webbrowser.open("http://127.0.0.1:8200")
 
 
+
+# ======================================================================
+# Синхронизация потоков Viewer с VHS-Streamer
+# ======================================================================
+_STREAM_SYNC = {"ts": 0.0, "signature": ""}
+
+
+def _sync_streams_from_streamer(force: bool = False) -> tuple:
+    """Подтягивает WHEP-адреса потоков из Streamer в конфиг Viewer.
+
+    Возвращает (ok, сообщение). Сохраняет только раздел streams, остальной
+    конфиг не трогает. Включённость потоков сохраняется по пути.
+    """
+    import time as _time
+    from urllib.parse import urlsplit
+
+    import yaml as _yaml
+
+    cfg = load_config()
+    analytics = cfg.get("analytics") if isinstance(cfg.get("analytics"), dict) else {}
+    base = str(analytics.get("streamer_url") or "").rstrip("/")
+    if not base:
+        return False, "Streamer URL не задан (analytics.streamer_url)"
+    now = _time.time()
+    if not force and _STREAM_SYNC["signature"] and now - _STREAM_SYNC["ts"] < 20:
+        return True, "недавно синхронизировано"
+    try:
+        payload = requests.get(base + "/api/public/streams", timeout=5).json()
+    except Exception as exc:
+        return False, "Streamer недоступен: %s" % str(exc)[:120]
+
+    items = payload.get("streams") or []
+    host = urlsplit(base).hostname or ""
+    old = cfg.get("streams") or []
+    new = []
+    for item in items:
+        path = str(item.get("path") or "").strip()
+        urls = item.get("webrtc_urls") or []
+        chosen = ""
+        for entry in urls:
+            if str(entry.get("host") or "") == host:
+                chosen = str(entry.get("url") or "")
+                break
+        if not chosen:
+            for entry in urls:
+                if str(entry.get("host") or "") not in ("127.0.0.1", "localhost"):
+                    chosen = str(entry.get("url") or "")
+                    break
+        if not chosen and urls:
+            chosen = str(urls[0].get("url") or "")
+        if not chosen or not path:
+            continue
+        key = path.strip("/")
+        name = str(item.get("name") or key)
+        enabled = True
+        for previous in old:
+            if key in str(previous.get("url") or ""):
+                if previous.get("name"):
+                    name = str(previous["name"])
+                break
+        new.append({"name": name, "url": chosen, "enabled": enabled})
+
+    if not new:
+        return False, "Streamer не вернул ни одного потока"
+
+    if _yaml.safe_dump(new, allow_unicode=True, sort_keys=True) == _yaml.safe_dump(
+        old, allow_unicode=True, sort_keys=True
+    ):
+        _STREAM_SYNC.update({"ts": now, "signature": "same"})
+        return True, "без изменений (%d)" % len(new)
+
+    cfg["streams"] = new
+    with open(CONFIG_PATH, "w", encoding="utf-8") as handle:
+        _yaml.safe_dump(cfg, handle, allow_unicode=True, sort_keys=False)
+    _STREAM_SYNC.update({"ts": now, "signature": "changed"})
+    logger.info("Streams синхронизированы со Streamer: %d", len(new))
+    return True, "обновлено потоков: %d" % len(new)
+
+
+def _sync_streams_async() -> None:
+    try:
+        _sync_streams_from_streamer()
+    except Exception:
+        logger.exception("streams autosync failed")
+
+
 # Менеджер встроенной аналитики (глобальный, чтобы можно было остановить)
 _analytics_manager = None
 
@@ -3074,6 +3160,11 @@ def _start_embedded_analytics():
 
     if os.environ.get("WERKZEUG_RUN_MAIN") == "false":
         return None
+
+    try:
+        _sync_streams_from_streamer()
+    except Exception:
+        logger.exception("streams sync before analytics failed")
 
     try:
         from vhs_analytics.bootstrap import build_manager
@@ -3416,6 +3507,14 @@ def api_monitoring_syslog():
         yaml.safe_dump(cfg, handle, allow_unicode=True, sort_keys=False)
     return jsonify({"ok": True, "syslog": syslog,
                     "note": "Изменения применятся после перезапуска Viewer"})
+
+
+@app.post("/api/integration/streams/sync")
+@auth_mod.admin_required
+def api_streams_sync():
+    ok, message = _sync_streams_from_streamer(force=True)
+    cfg = load_config()
+    return jsonify({"ok": ok, "message": message, "streams": cfg.get("streams") or []})
 
 if __name__ == "__main__":
     cfg = load_config()
