@@ -1,5 +1,22 @@
 /* VHS unified navigation behaviour: dropdowns, mobile burger, keyboard */
 (function () {
+  if (!window.toggleFullscreen) {
+    window.toggleFullscreen = function () {
+      var root = document.documentElement;
+      if (!document.fullscreenElement) {
+        var request = root.requestFullscreen || root.webkitRequestFullscreen || root.msRequestFullscreen;
+        if (request) {
+          try { request.call(root); } catch (error) {}
+        }
+      } else {
+        var exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+        if (exit) {
+          try { exit.call(document); } catch (error) {}
+        }
+      }
+    };
+  }
+
   function ready(fn) {
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', fn);
