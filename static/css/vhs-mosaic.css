@@ -461,3 +461,43 @@ body.mosaic-body .mosaic-grid[data-count="1"] .mosaic-tile {
   width: calc(100vw - 32px) !important;
   max-width: calc(100vw - 32px) !important;
 }
+
+
+/* Security: мозаика строго в пределах экрана (без выхода за рамки) */
+body.mosaic-body main {
+  max-width: none !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+body.mosaic-body .mosaic-page {
+  width: 100% !important;
+  max-width: none !important;
+  height: 100% !important;
+  margin: 0 !important;
+  box-sizing: border-box;
+}
+
+body.mosaic-body .mosaic-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto !important;
+}
+
+body.mosaic-body .mosaic-grid {
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  min-height: 0;
+}
+
+body.mosaic-body .mosaic-grid .mosaic-tile {
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 100% !important;
+  max-height: 100% !important;
+}
