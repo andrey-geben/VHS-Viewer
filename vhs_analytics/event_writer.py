@@ -134,36 +134,54 @@ def _draw_corners(draw, bbox, color):
     x, y, w, h = [int(v) for v in bbox]
     length = max(18, min(w, h) // 4)
     width = 3
-    for (x1, y1, x2, y2) in (
-        (x, y, x + length, y),
-        (x, y, x, y + length),
-        (x + w - length, y, x + w, y),
-        (x + w, y, x + w, y + length),
-        (x, y + h - length, x, y + h),
-        (x, y + h, x + length, y + h),
-        (x + w - length, y + h, x + w, y + h),
-        (x + w, y + h - length, x + w, y + h),
-    ):
-        draw.line([x1, y1, x2, y2], fill=tuple(color), width=width)
+    arms = (
+        (x, y, x + length, y + width),
+        (x, y, x + width, y + length),
+        (x + w - length, y, x + w, y + width),
+        (x + w - width, y, x + w, y + length),
+        (x, y + h - width, x + length, y + h),
+        (x, y + h - length, x + width, y + h),
+        (x + w - length, y + h - width, x + w, y + h),
+        (x + w - width, y + h - length, x + w, y + h),
+    )
+    for rect in arms:
+        draw.rectangle(rect, fill=tuple(color))
 
 
 def _draw_detection(image, bbox, text, color, mask=None):
-    """Уголки/силуэт + подпись на русском (Pillow), с откатом на cv2."""
+    """Уголки/силуэт (cv2) + подпись на русском (Pillow)."""
+    import cv2
+    import numpy as np
+
+    out = image.copy()
+    x, y, w, h = [int(v) for v in bbox]
+    color_bgr = tuple(int(v) for v in color)
+    if mask and len(mask) >= 3:
+        points = np.array([[int(px), int(py)] for px, py in mask], dtype=np.int32)
+        fill = out.copy()
+        cv2.fillPoly(fill, [points], color_bgr)
+        out = cv2.addWeighted(fill, 0.28, out, 0.72, 0)
+        cv2.polylines(out, [points], True, color_bgr, 3)
+    else:
+        length = max(18, min(w, h) // 4)
+        segments = (
+            ((x, y), (x + length, y)),
+            ((x, y), (x, y + length)),
+            ((x + w - length, y), (x + w, y)),
+            ((x + w, y), (x + w, y + length)),
+            ((x, y + h - length), (x, y + h)),
+            ((x, y + h), (x + length, y + h)),
+            ((x + w - length, y + h), (x + w, y + h)),
+            ((x + w, y + h - length), (x + w, y + h)),
+        )
+        for first, second in segments:
+            cv2.line(out, first, second, color_bgr, 3, cv2.LINE_AA)
+
     try:
         from PIL import Image, ImageDraw, ImageFont
 
-        rgb = Image.fromarray(image[:, :, ::-1])
-        overlay = Image.new("RGBA", rgb.size, (0, 0, 0, 0))
-        odraw = ImageDraw.Draw(overlay)
-        if mask and len(mask) >= 3:
-            points = [tuple(point) for point in mask]
-            odraw.polygon(points, fill=tuple(color) + (70,))
-            odraw.line(points + [points[0]], fill=tuple(color) + (255,), width=3)
-        rgb = Image.alpha_composite(rgb.convert("RGBA"), overlay).convert("RGB")
+        rgb = Image.fromarray(out[:, :, ::-1])
         draw = ImageDraw.Draw(rgb)
-        if not (mask and len(mask) >= 3):
-            _draw_corners(draw, bbox, color)
-        x, y, w, h = [int(v) for v in bbox]
         size = max(14, min(24, int(rgb.height * 0.028)))
         font_path = _font_path()
         font = ImageFont.truetype(font_path, size) if font_path else ImageFont.load_default()
@@ -173,25 +191,19 @@ def _draw_detection(image, bbox, text, color, mask=None):
             tw, th = right - left, bottom - top
         except Exception:
             tw, th = len(text) * size // 2, size
-        chip_w = tw + pad * 2
-        chip_h = th + pad * 2
+        chip_w, chip_h = tw + pad * 2, th + pad * 2
         chip_x = max(0, min(x, rgb.width - chip_w))
         chip_y = max(0, min(y - chip_h - 2, rgb.height - chip_h))
-        draw.rounded_rectangle(
-            [chip_x, chip_y, chip_x + tw + pad * 2, chip_y + th + pad * 2],
-            radius=6,
-            fill=tuple(color),
-        )
+        chip_color = (color_bgr[2], color_bgr[1], color_bgr[0])
+        draw.rounded_rectangle([chip_x, chip_y, chip_x + chip_w, chip_y + chip_h],
+                               radius=6, fill=chip_color)
         draw.text((chip_x + pad, chip_y + pad - top), text, font=font, fill=(6, 14, 18))
         return rgb[:, :, ::-1].copy()
     except Exception:
         import cv2
 
-        x, y, w, h = [int(v) for v in bbox]
-        cv2.rectangle(image, (x, y), (x + w, y + h), color, 3)
-        cv2.putText(image, text, (x, max(24, y - 10)), cv2.FONT_HERSHEY_SIMPLEX, 0.9, color, 2)
-        return image
-
+        cv2.putText(out, text, (x, max(22, y - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.8, color_bgr, 2, cv2.LINE_AA)
+        return out
 
 class EventWriter:
     def __init__(self, log_dir: Path):
