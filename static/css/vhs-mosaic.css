@@ -394,3 +394,70 @@ body.mosaic-body .mosaic-grid[data-count="2"] {
   min-height: 0 !important;
   height: 100%;
 }
+
+
+/* единый размер плитки во всех мозаиках */
+.streamer-mosaic {
+  max-width: none !important;
+}
+
+.streamer-mosaic .cam-grid,
+#grid.layout-auto,
+body.mosaic-body .mosaic-grid[data-count="1"],
+body.mosaic-body .mosaic-grid[data-count="2"] {
+  height: calc(100vh - 260px) !important;
+  min-height: 320px;
+  grid-auto-rows: 1fr !important;
+}
+
+.streamer-mosaic .cam-card,
+#grid.layout-auto .cam-cell,
+body.mosaic-body .mosaic-tile {
+  height: 100% !important;
+  max-height: calc(100vh - 260px) !important;
+}
+
+.streamer-mosaic .cam-preview,
+#grid.layout-auto .cam-cell video,
+#grid.layout-auto .cam-cell iframe,
+body.mosaic-body .mosaic-tile video {
+  object-fit: cover !important;
+}
+
+
+/* одинаковая ширина контейнеров */
+body:has(.streamer-mosaic) main {
+  max-width: none !important;
+}
+
+#grid.layout-auto {
+  max-width: none !important;
+  width: 100% !important;
+}
+
+/* одинаковая высота плиток (в т.ч. Security) */
+body.mosaic-body .mosaic-grid[data-count="1"] .mosaic-tile,
+body.mosaic-body .mosaic-grid[data-count="2"] .mosaic-tile,
+.streamer-mosaic .cam-card,
+#grid.layout-auto .cam-cell {
+  height: calc(100vh - 260px) !important;
+}
+
+
+/* одинаковая ширина сетки во всех мозаиках */
+.streamer-mosaic .cam-grid,
+#grid.layout-auto,
+body.mosaic-body .mosaic-grid[data-count="1"] {
+  width: calc(100vw - 32px) !important;
+  max-width: none !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
+
+
+.streamer-mosaic .cam-grid:has(> .cam-card:only-child) .cam-card,
+#grid.layout-auto[data-count="1"] .cam-cell,
+body.mosaic-body .mosaic-grid[data-count="1"] .mosaic-tile {
+  width: calc(100vw - 32px) !important;
+  max-width: calc(100vw - 32px) !important;
+}
