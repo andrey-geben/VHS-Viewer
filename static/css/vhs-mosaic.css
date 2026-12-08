@@ -501,3 +501,32 @@ body.mosaic-body .mosaic-grid .mosaic-tile {
   height: 100% !important;
   max-height: 100% !important;
 }
+
+
+/* Одна камера: плитка 16:9 по высоте экрана, видео без растяжения */
+#grid.layout-auto[data-count="1"],
+.streamer-mosaic .cam-grid:has(> .cam-card:only-child),
+body.mosaic-body .mosaic-grid[data-count="1"] {
+  display: grid !important;
+  place-items: center !important;
+  height: calc(100vh - 340px) !important;
+  min-height: 300px;
+}
+
+#grid.layout-auto[data-count="1"] .cam-cell,
+.streamer-mosaic .cam-grid:has(> .cam-card:only-child) .cam-card,
+body.mosaic-body .mosaic-grid[data-count="1"] .mosaic-tile {
+  width: auto !important;
+  max-width: 100% !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  aspect-ratio: 16 / 9;
+}
+
+#grid.layout-auto .cam-cell video,
+#grid.layout-auto .cam-cell iframe,
+.streamer-mosaic .cam-iframe,
+body.mosaic-body .mosaic-tile video {
+  object-fit: contain !important;
+  background: #000;
+}
