@@ -1,0 +1,265 @@
+/* VHS UI — общая дизайн-система для Streamer / Viewer / Security */
+:root {
+  --vhs-radius: 12px;
+  --vhs-radius-sm: 8px;
+}
+
+/* Страница */
+.vhs-page {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 22px 20px 40px;
+}
+
+.vhs-page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 4px 0 18px;
+}
+
+.vhs-kicker {
+  color: var(--vhs-accent);
+  font-size: 10px;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+
+.vhs-page-head h1 {
+  margin: 4px 0 0;
+  font-size: 26px;
+  letter-spacing: -.01em;
+}
+
+.vhs-subtitle {
+  color: var(--vhs-muted);
+  font-size: 13px;
+  margin: 6px 0 0;
+  max-width: 760px;
+  line-height: 1.5;
+}
+
+.vhs-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* Карточки */
+.vhs-card {
+  background: var(--vhs-panel);
+  border: 1px solid var(--vhs-line);
+  border-radius: var(--vhs-radius);
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.vhs-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.vhs-card h2,
+.vhs-card-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.vhs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+/* Кнопки */
+.vhs-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 14px;
+  border-radius: var(--vhs-radius-sm);
+  border: 1px solid var(--vhs-line);
+  background: transparent;
+  color: var(--vhs-text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.vhs-btn:hover {
+  border-color: var(--vhs-accent);
+  color: var(--vhs-accent);
+}
+
+.vhs-btn.primary {
+  background: linear-gradient(145deg, #1d6f8b, #49c6d4);
+  border-color: transparent;
+  color: #04121a;
+}
+
+.vhs-btn.primary:hover {
+  filter: brightness(1.06);
+  color: #04121a;
+}
+
+.vhs-btn.danger {
+  color: var(--vhs-danger);
+  border-color: rgba(255, 127, 127, .45);
+}
+
+.vhs-btn.ghost {
+  background: transparent;
+  color: var(--vhs-muted);
+}
+
+/* Поля */
+.vhs-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--vhs-muted);
+}
+
+.vhs-input,
+.vhs-select,
+.vhs-field input,
+.vhs-field select {
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: var(--vhs-radius-sm);
+  border: 1px solid var(--vhs-line);
+  background: rgba(0, 0, 0, .18);
+  color: var(--vhs-text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.vhs-input:focus,
+.vhs-select:focus {
+  outline: 2px solid rgba(73, 198, 212, .35);
+  border-color: var(--vhs-accent);
+}
+
+.vhs-hint {
+  color: var(--vhs-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+/* Таблицы */
+.vhs-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.vhs-table th,
+.vhs-table td {
+  padding: 9px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--vhs-line);
+}
+
+.vhs-table th {
+  color: var(--vhs-muted);
+  font-weight: 600;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+
+/* Бейджи */
+.vhs-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, .06);
+  color: var(--vhs-muted);
+}
+
+.vhs-badge.ok {
+  background: rgba(90, 210, 140, .14);
+  color: #7fe0a8;
+}
+
+.vhs-badge.warn {
+  background: rgba(230, 180, 90, .14);
+  color: #f0c27a;
+}
+
+.vhs-badge.err {
+  background: rgba(255, 110, 110, .14);
+  color: var(--vhs-danger);
+}
+
+/* Пустое состояние */
+.vhs-empty {
+  border: 1px dashed var(--vhs-line);
+  border-radius: var(--vhs-radius);
+  padding: 34px 18px;
+  text-align: center;
+  color: var(--vhs-muted);
+  font-size: 12.5px;
+}
+
+/* Хлебные крошки */
+.vhs-breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 9px 20px 0;
+  font-size: 11.5px;
+  color: var(--vhs-muted);
+}
+
+.vhs-breadcrumbs a {
+  color: var(--vhs-muted);
+  text-decoration: none;
+}
+
+.vhs-breadcrumbs a:hover {
+  color: var(--vhs-accent);
+}
+
+.vhs-breadcrumbs span.sep {
+  opacity: .5;
+}
+
+.vhs-breadcrumbs .current {
+  color: var(--vhs-text);
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .vhs-page {
+    padding: 16px 12px 32px;
+  }
+
+  .vhs-page-head h1 {
+    font-size: 21px;
+  }
+
+  .vhs-breadcrumbs {
+    padding: 8px 12px 0;
+  }
+}

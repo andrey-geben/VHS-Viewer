@@ -10,6 +10,8 @@
 
 <link rel="stylesheet" href="/static/css/theme.css?v=4">
 <link rel="stylesheet" href="/static/css/vhs-nav.css?v=1">
+<link rel="stylesheet" href="/static/css/vhs-ui.css?v=1">
+<script src="/static/js/vhs-breadcrumbs.js?v=1" defer></script>
 <script src="/static/js/vhs-nav.js?v=1" defer></script>
 <style>
     /* Изолированные стили шапки. Префикс vhs-nav- — не конфликтует
@@ -118,7 +120,7 @@
 </style>
 <link rel="stylesheet" href="/static/css/mosaic.css?v=2">
 
-<header class="vhs-topbar">
+<header class="vhs-topbar" data-service="viewer">
     <a class="vhs-brand" href="{{ url_for('index') }}" id="app-title">
         <span class="vhs-logo">VHS</span>
         <span class="vhs-brand-text"><b>VHS-Viewer</b><small>аналитика · архив</small></span>
