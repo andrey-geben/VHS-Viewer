@@ -3577,7 +3577,7 @@ def _restart_service_process(script_name: str) -> None:
         if os.name == "nt":
             code = ("import time, runpy; time.sleep(4.0); "
                     "runpy.run_path(%r, run_name='__main__')" % script)
-            flags = 0x00000008 | 0x00000200 | 0x01000000  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB
+            flags = 0x08000000 | 0x01000000 | 0x00000200  # CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB | CREATE_NEW_PROCESS_GROUP
             subprocess.Popen([sys.executable, "-c", code], cwd=root,
                              creationflags=flags, close_fds=True)
         else:
