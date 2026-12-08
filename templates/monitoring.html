@@ -5,76 +5,73 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Мониторинг — VHS-Viewer</title>
   <link rel="stylesheet" href="/static/css/theme.css?v=4">
+  <link rel="stylesheet" href="/static/css/vhs-ui.css?v=1">
   <style>
     body{background:#0b141b;color:#dceff5;font-family:system-ui,Segoe UI,Roboto,sans-serif;margin:0}
-    .wrap{max-width:1200px;margin:0 auto;padding:18px}
-    h1{font-size:24px;margin:8px 0 4px}
-    .lead{color:#8fa8ba;font-size:13px;margin:0 0 16px}
-    .card{background:#0e1a22;border:1px solid #223542;border-radius:12px;padding:16px;margin-bottom:16px}
-    .card h2{font-size:16px;margin:0 0 10px}
-    .status-line{font-size:13px;margin-bottom:8px}
     .ok{color:#8fe0aa}.bad{color:#ff9a9a}.warn{color:#f0c27a}
-    table{width:100%;border-collapse:collapse;font-size:12px}
-    th,td{padding:6px 8px;border-bottom:1px solid #1c2f3b;text-align:left;vertical-align:top}
-    th{color:#8fa8ba}
     code{background:#0a141b;padding:1px 5px;border-radius:4px}
-    button{padding:8px 14px;border-radius:8px;border:1px solid #2a4152;background:#1d6f8b;color:#fff;cursor:pointer}
-    button.ghost{background:transparent;color:#cfe6ef}
-    input,select{padding:8px;background:#0a141b;border:1px solid #2a4152;border-radius:7px;color:#dceff5}
-    .hint{font-size:11px;color:#6f8798}
-    .row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
-    .row label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9fb4c4}
+    .vhs-page .vhs-card .vhs-hint code{font-size:11px}
   </style>
 </head>
 <body>
 {% include '_nav.html' %}
-<div class="wrap">
-  <h1>Мониторинг и диагностика</h1>
-  <p class="lead">Состояние сервисов, камер/потоков, аналитики, архива, БД и очередей. Аудит действий и пакет для разработчика.</p>
+<div class="vhs-page">
+  <div class="vhs-page-head">
+    <div>
+      <div class="vhs-kicker">Диагностика</div>
+      <h1>Мониторинг</h1>
+      <p class="vhs-subtitle">Состояние подсистем, камер и потоков, аналитики, архива, БД и очередей. Здесь же — аудит действий и пакет для разработчика.</p>
+    </div>
+    <div class="vhs-actions">
+      <button type="button" id="refresh" class="vhs-btn">Обновить</button>
+      <a class="vhs-btn ghost" href="/metrics" target="_blank" rel="noopener">Prometheus /metrics</a>
+    </div>
+  </div>
 
-  <section class="card">
-    <h2>Состояние подсистем</h2>
-    <div class="status-line" id="overall">загрузка…</div>
-    <table><thead><tr><th>Подсистема</th><th>Состояние</th><th>Детали</th></tr></thead>
-      <tbody id="checks"></tbody></table>
+  <section class="vhs-card">
+    <div class="vhs-card-head"><h2>Состояние подсистем</h2><span class="vhs-badge" id="overall">загрузка…</span></div>
+    <table class="vhs-table">
+      <thead><tr><th>Подсистема</th><th>Состояние</th><th>Детали</th></tr></thead>
+      <tbody id="checks"></tbody>
+    </table>
     <div id="problems" style="margin-top:10px;font-size:12px"></div>
-    <div style="margin-top:10px">
-      <button type="button" id="refresh">Обновить</button>
-      <a href="/metrics" target="_blank" rel="noopener" style="margin-left:10px;color:#8fe6f5;font-size:12px">Prometheus /metrics</a>
-    </div>
   </section>
 
-  <section class="card">
-    <h2>Диагностический пакет</h2>
-    <p class="hint" style="margin-bottom:8px">Соберёт статус, логи (с ротацией), конфиг без секретов, аудит и README с описанием ситуации и рекомендациями.</p>
-    <div class="row">
-      <label style="flex:1;min-width:280px">Что произошло (кратко)
-        <input id="hint" placeholder="Например: после сохранения настроек пропало видео">
+  <section class="vhs-card">
+    <div class="vhs-card-head"><h2>Диагностический пакет</h2><span class="vhs-badge">zip</span></div>
+    <p class="vhs-hint" style="margin:0 0 10px">Соберёт статус, логи с ротацией, конфиг без секретов, аудит и README с описанием ситуации и рекомендациями.</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+      <label class="vhs-field" style="flex:1;min-width:280px">Что произошло (кратко)
+        <input id="hint" class="vhs-input" placeholder="Например: после сохранения настроек пропало видео">
       </label>
-      <button type="button" id="diag">Скачать пакет</button>
+      <button type="button" id="diag" class="vhs-btn primary">Скачать пакет</button>
     </div>
-    <div class="hint" id="diag-status" style="margin-top:6px"></div>
+    <div class="vhs-hint" id="diag-status" style="margin-top:6px"></div>
   </section>
 
-  <section class="card">
-    <h2>Syslog</h2>
-    <div class="row">
-      <label><input type="checkbox" id="sys-enabled"> Включить отправку в syslog</label>
-      <label>Хост <input id="sys-host" placeholder="127.0.0.1"></label>
-      <label>Порт <input id="sys-port" type="number" value="514"></label>
-      <label>Протокол
-        <select id="sys-proto"><option value="udp">UDP</option><option value="tcp">TCP</option></select>
+  <section class="vhs-card">
+    <div class="vhs-card-head"><h2>Syslog</h2><span class="vhs-badge">экспорт логов</span></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+      <label class="vhs-field" style="flex-direction:row;align-items:center;gap:7px;padding-bottom:9px">
+        <input type="checkbox" id="sys-enabled"> Включить отправку
       </label>
-      <button type="button" id="sys-save">Сохранить</button>
+      <label class="vhs-field">Хост <input id="sys-host" class="vhs-input" placeholder="127.0.0.1"></label>
+      <label class="vhs-field">Порт <input id="sys-port" class="vhs-input" type="number" value="514" style="width:100px"></label>
+      <label class="vhs-field">Протокол
+        <select id="sys-proto" class="vhs-select" style="width:110px"><option value="udp">UDP</option><option value="tcp">TCP</option></select>
+      </label>
+      <button type="button" id="sys-save" class="vhs-btn">Сохранить</button>
     </div>
-    <div class="hint" id="sys-status" style="margin-top:6px"></div>
+    <div class="vhs-hint" id="sys-status" style="margin-top:6px"></div>
   </section>
 
-  <section class="card">
-    <h2>Аудит действий</h2>
-    <div class="hint" style="margin-bottom:8px">Кто, когда и что изменил. Неудачные входы фиксируются без паролей.</div>
-    <table><thead><tr><th>Время</th><th>Кто</th><th>Действие</th><th>IP</th><th>Статус</th></tr></thead>
-      <tbody id="audit"></tbody></table>
+  <section class="vhs-card">
+    <div class="vhs-card-head"><h2>Аудит действий</h2><span class="vhs-badge">admin</span></div>
+    <p class="vhs-hint" style="margin:0 0 10px">Кто, когда и что изменил. Неудачные входы фиксируются без паролей.</p>
+    <table class="vhs-table">
+      <thead><tr><th>Время</th><th>Кто</th><th>Действие</th><th>IP</th><th>Статус</th></tr></thead>
+      <tbody id="audit"></tbody>
+    </table>
   </section>
 </div>
 <script>
@@ -84,16 +81,17 @@
 
   function renderStatus(data) {
     $('overall').innerHTML = data.ok
-      ? '<span class="ok">✓ Все проверки пройдены</span> · ' + esc(data.checked_at) + ' · ' + esc(data.host)
-      : '<span class="bad">✗ Проблем: ' + (data.problems || []).length + '</span> · ' + esc(data.checked_at);
+      ? '<span class="ok">✓ все проверки пройдены</span>'
+      : '<span class="bad">✗ проблем: ' + (data.problems || []).length + '</span>';
+    $('overall').title = (data.checked_at || '') + ' · ' + (data.host || '');
     const names = {streamer:'Streamer', security:'Security', mediamtx:'MediaMTX', analytics:'Аналитика',
                    archive:'Архив', databases:'Базы данных', queues:'Очереди', system:'Система'};
     $('checks').innerHTML = Object.entries(data.checks || {}).map(([key, check]) => {
       const ok = check && (check.ok === undefined ? true : check.ok);
       const details = Object.entries(check || {}).filter(([k]) => k !== 'ok')
         .map(([k, v]) => k + ': ' + (typeof v === 'object' ? JSON.stringify(v) : v)).join(' · ');
-      return '<tr><td>' + esc(names[key] || key) + '</td><td class="' + (ok ? 'ok' : 'bad') + '">' +
-        (ok ? 'работает' : 'проблема') + '</td><td class="hint">' + esc(details).slice(0, 300) + '</td></tr>';
+      return '<tr><td>' + esc(names[key] || key) + '</td><td><span class="vhs-badge ' + (ok ? 'ok' : 'err') + '">' +
+        (ok ? 'работает' : 'проблема') + '</span></td><td class="vhs-hint">' + esc(details).slice(0, 300) + '</td></tr>';
     }).join('');
     const list = (data.problems || []).map(p => '<div class="bad">✗ ' + esc(p) + '</div>').join('');
     const warns = (data.warnings || []).map(p => '<div class="warn">! ' + esc(p) + '</div>').join('');
@@ -115,16 +113,9 @@
       $('audit').innerHTML = (d.items || []).map(item =>
         '<tr><td>' + esc(new Date((item.ts || 0) * 1000).toLocaleString()) + '</td><td>' +
         esc(item.actor || '—') + '</td><td>' + esc(item.action) + (item.target ? ' · ' + esc(item.target) : '') +
-        '</td><td>' + esc(item.ip) + '</td><td>' + esc(item.status) + '</td></tr>').join('') ||
-        '<tr><td colspan="5" class="hint">Записей нет</td></tr>';
-    } catch (error) {}
-  }
-
-  async function loadSyslog() {
-    try {
-      const r = await fetch('/api/monitoring/status', {credentials:'same-origin'});
-      const d = await r.json();
-      const s = (d.checks && d.checks.syslog) || {};
+        '</td><td>' + esc(item.ip) + '</td><td><span class="vhs-badge ' + (item.status === 'ok' ? 'ok' : 'warn') + '">' +
+        esc(item.status) + '</span></td></tr>').join('') ||
+        '<tr><td colspan="5" class="vhs-hint">Записей нет</td></tr>';
     } catch (error) {}
   }
 
